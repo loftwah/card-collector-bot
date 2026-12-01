@@ -123,13 +123,12 @@
     "@simplewebauthn/browser": "14.0.0",
     "@simplewebauthn/server": "14.0.3",
     "@tailwindcss/vite": "4.3.3",
-    "astro": "7.4.4",
+    "astro": "7.4.7",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "cn": "0.5.2",
     "effect": "4.1.2",
     "emdash": "1.4.0",
-    "geist": "1.9.0",
     "image-size": "2.0.4",
     "jose": "6.2.15",
     "kysely": "0.29.8",
@@ -173,7 +172,8 @@
     "overrides": {
       "zod@4.5.4": "4.6.7",
       "glob@13.0.7": "14.0.2",
-      "cross-spawn@>=7 <7.1.0": "7.1.0"
+      "cross-spawn@>=7 <7.1.0": "7.1.0",
+      "@modelcontextprotocol/sdk>@hono/node-server": "2.1.6"
     },
     "onlyBuiltDependencies": [
       "esbuild",
