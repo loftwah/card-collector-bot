@@ -41,6 +41,7 @@ function bestVariantIndex(variants: Variant[]): number {
 }
 
 export default function PublicVariantViewer({
+  cabinetHref,
   name,
   subtitle,
   description,
@@ -57,6 +58,7 @@ export default function PublicVariantViewer({
   sourceRefs = [],
   reviewStatus,
 }: {
+  cabinetHref: string;
   name: string;
   subtitle: string | null;
   description: string;
@@ -291,7 +293,7 @@ export default function PublicVariantViewer({
           <a className="btn btn-primary" href="/login?next=%2Fplay">
             Sign in to collect
           </a>
-          <a className="btn btn-secondary" href="/cabinet">
+          <a className="btn btn-secondary" href={cabinetHref}>
             Back to the catalogue
           </a>
         </div>

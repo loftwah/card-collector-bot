@@ -4,12 +4,11 @@ import { pageContext } from "../../server/page";
 import { getTaxonomy, listCards } from "../../server/modules/catalogue";
 import { listPublicCollections } from "../../server/modules/collections";
 import { characterArtwork, editorialShareImage } from "../../lib/editorial-art";
+import { cabinetQuery, readCabinetFilters } from "../../lib/cabinet-query";
 
 const ctx = await pageContext(Astro.request);
-const search = Astro.url.searchParams.get("search") ?? "";
-const category = Astro.url.searchParams.get("category") ?? "";
-const tag = Astro.url.searchParams.get("tag") ?? "";
-const collectionSlug = Astro.url.searchParams.get("collection") ?? "";
+const filters = readCabinetFilters(Astro.url.searchParams);
+const { search, category, tag, collection: collectionSlug } = filters;
 const [cards, taxonomy, collections] = await Promise.all([
   listCards(ctx, {
     publicOnly: true,
@@ -28,19 +27,10 @@ const selectedCollection = collectionSlug
 const categories = taxonomy.categories as Array<{ slug: string; name: string }>;
 const tags = taxonomy.tags as Array<{ slug: string; name: string }>;
 const filtered = Boolean(search || category || tag || collectionSlug);
-function href(next: { search?: string; category?: string; tag?: string; collection?: string }) {
-  const params = new URLSearchParams();
-  const s = next.search ?? search;
-  const c = next.category ?? category;
-  const t = next.tag ?? tag;
-  if (s) params.set("search", s);
-  if (c) params.set("category", c);
-  if (t) params.set("tag", t);
-  const c2 = next.collection !== undefined ? next.collection : collectionSlug;
-  if (c2) params.set("collection", c2);
-  const query = params.toString();
-  return `/cabinet${query ? `?${query}` : ""}`;
+function href(next: Partial<typeof filters>) {
+  return `/cabinet${cabinetQuery({ ...filters, ...next })}`;
 }
+const detailQuery = cabinetQuery(filters);
 
 // One card, one lead image: the first saved variant that has a real render.
 const gallery = cards.map((card, index) => {
@@ -232,7 +222,7 @@ const publicArtwork = characterArtwork.filter((art) =>
         <ul class="gallery-grid">
           {gallery.map(({ card, index, image, meta }) => (
             <li>
-              <a class="gallery-item" href={`/cabinet/${card.slug}`}>
+              <a class="gallery-item" href={`/cabinet/${card.slug}${detailQuery}`}>
                 <span class="card-face gallery-item__frame">
                   {image ? (
                     <img
