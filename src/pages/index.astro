@@ -14,22 +14,9 @@ const primaryHref = user ? "/play" : "/login?next=%2Fplay";
 const browseHref = user ? "/play" : "/cabinet";
 const shelfCollections = collections.slice(0, 6);
 const albumFeatures = [
-  [
-    "Open a capsule",
-    "See the exact price and the live eligible odds before a card moves. One opening commits one copy.",
-  ],
-  [
-    "Inspect the object",
-    "Front, back and an on-demand 3D view. Reduced motion gets a clean static inspection instead.",
-  ],
-  [
-    "Keep the story",
-    "Every card carries a reviewed profile, a source boundary and its collection context.",
-  ],
-  [
-    "Let duplicates travel",
-    "Trade or recycle extras. Your ledger, serials and history stay authoritative.",
-  ],
+  ["Compare finishes", "See how the same card looks in Plain, Silver, Gold and Holographic."],
+  ["Get to know the characters", "Read character stories and check the artwork details."],
+  ["Finish a set", "See which cards you’re missing and trade or recycle spare copies."],
 ];
 ---
 
@@ -67,18 +54,20 @@ const albumFeatures = [
           <span>worth keeping.</span>
         </h1>
         <p class="home-hero__lede">
-          A free collectible-card cabinet for original worlds. Open a capsule, keep the copy, and
-          arrange a shelf that is yours.
+          {privatePreview
+            ? "Browse a cabinet of original collectible cards. Collecting is free and currently by invitation."
+            : "Browse original collectible cards, open a capsule and give the card you pull a place in your album."}
         </p>
         <div class="home-hero__actions">
           <a class="btn btn-primary" href={browseHref}>
             {user ? "Open my library" : "Browse originals"}
           </a>
-          <a class="btn btn-secondary" href="#how-it-works">
-            See how it works
-          </a>
+          {privatePreview ? (
+            <a class="btn btn-secondary" href="/request-access">Request access</a>
+          ) : (
+            <a class="btn btn-secondary" href="#how-it-works">See how it works</a>
+          )}
         </div>
-        <p class="home-hero__note">Free to play · no purchase · earned Foil only</p>
       </div>
 
       <figure class="home-artwork">
@@ -111,41 +100,6 @@ const albumFeatures = [
     </div>
   </section>
 
-  <section id="how-it-works" class="home-loop">
-    <div class="container home-loop__grid">
-      <div class="home-loop__intro">
-        <h2>One capsule. One card. Keep the copy.</h2>
-        <p>
-          No gacha theatre, no mystery price. The odds, the cost and the receipt are visible before
-          and after the opening.
-        </p>
-      </div>
-      <ol class="home-steps">
-        <li>
-          <span class="home-step__number" aria-hidden="true">01</span>
-          <div>
-            <h3>Choose a capsule</h3>
-            <p>See the exact cost and the actual eligible odds before you open anything.</p>
-          </div>
-        </li>
-        <li>
-          <span class="home-step__number" aria-hidden="true">02</span>
-          <div>
-            <h3>Open one card</h3>
-            <p>Every opening commits one copy with its own serial and a saved receipt.</p>
-          </div>
-        </li>
-        <li>
-          <span class="home-step__number" aria-hidden="true">03</span>
-          <div>
-            <h3>Keep it in your library</h3>
-            <p>Inspect the front and back, follow roster progress and trade duplicates.</p>
-          </div>
-        </li>
-      </ol>
-    </div>
-  </section>
-
   <section class="home-shelf">
     <div class="container">
       <div class="home-shelf__head">
@@ -157,12 +111,11 @@ const albumFeatures = [
       {
         shelfCollections.length ? (
           <div class="home-shelf__list">
-            {shelfCollections.map((collection, index) => (
+            {shelfCollections.map((collection) => (
               <a class="home-shelf__row" href={`/cabinet?collection=${collection.slug}`}>
-                <span class="home-shelf__index">{String(index + 1).padStart(2, "0")}</span>
                 <span class="home-shelf__name">{collection.name}</span>
                 <span class="home-shelf__desc">
-                  {collection.description || "An approved original collection."}
+                  {collection.description}
                 </span>
                 <span class="home-shelf__count">{collection.card_count} cards</span>
                 <span class:list={["home-shelf__mark", collectionBanner(collection) && "home-shelf__mark--banner"]}>
@@ -184,10 +137,42 @@ const albumFeatures = [
           </div>
         ) : (
           <p class="home-shelf__empty">
-            The public shelf is being prepared. Approved originals will appear here.
+            The public shelf is empty for now. Check back for new cards.
           </p>
         )
       }
+    </div>
+  </section>
+
+  <section id="how-it-works" class="home-loop">
+    <div class="container home-loop__grid">
+      <div class="home-loop__intro">
+        <h2>From capsule to collection.</h2>
+        <p>Foil is the credit you earn in Foilbury and spend on capsules.</p>
+      </div>
+      <ol class="home-steps">
+        <li>
+          <span class="home-step__number" aria-hidden="true">01</span>
+          <div>
+            <h3>Choose a capsule</h3>
+            <p>Check the Foil cost and the odds for each card before you open.</p>
+          </div>
+        </li>
+        <li>
+          <span class="home-step__number" aria-hidden="true">02</span>
+          <div>
+            <h3>Open the capsule</h3>
+            <p>One card comes out, with a serial number of its own.</p>
+          </div>
+        </li>
+        <li>
+          <span class="home-step__number" aria-hidden="true">03</span>
+          <div>
+            <h3>Keep it in your album</h3>
+            <p>Turn it over, take a closer look in 3D or see what else is in its set.</p>
+          </div>
+        </li>
+      </ol>
     </div>
   </section>
 
@@ -198,7 +183,9 @@ const albumFeatures = [
         <p>
           {privatePreview
             ? "Collecting is invitation-only during the preview. You can browse the public cabinet anytime."
-            : "Sign in with Discord, a one-use email link or a passkey. Your album holds your collections, with full profiles, spoiler controls, duplicates and provenance."}
+            : user
+              ? "Your album keeps the cards you’ve collected and tracks the sets you’re working on."
+              : "Sign in with Discord, an email link or a passkey to keep the cards you collect in your own album."}
         </p>
         <div class="home-album__actions">
           {privatePreview ? (
@@ -216,11 +203,8 @@ const albumFeatures = [
       </div>
       <div class="home-features">
         {
-          albumFeatures.map(([title, body], index) => (
+          albumFeatures.map(([title, body]) => (
             <div class="home-feature">
-              <span class="home-feature__index" aria-hidden="true">
-                {String(index + 1).padStart(2, "0")}
-              </span>
               <h3>{title}</h3>
               <p>{body}</p>
             </div>
@@ -233,7 +217,7 @@ const albumFeatures = [
   <section class="home-close">
     <div class="container home-close__inner">
       <h2>Start with one card.</h2>
-      <p>{privatePreview ? "Explore the originals on the public shelf. Members can sign in to keep collecting." : "A room of your own, built one pull at a time."}</p>
+      <p>{privatePreview ? "Explore the originals on the public shelf. If you already have access, sign in to see your album." : "A room of your own, built one pull at a time."}</p>
       <div class="home-close__actions">
         <a class="btn btn-invert" href={primaryHref}>
           {user ? "Open my library" : "Sign in"}

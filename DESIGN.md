@@ -133,10 +133,14 @@ share page and Discord profile card all use the same chosen avatar. See
 - Platform Administration: quiet, dense, high-contrast tables. It remains a
   separate Access-protected surface.
 - EmDash: editorial only. Foilbury links to it; it does not imitate it.
-- Sharing: the public homepage, unfiltered cabinet and social downloads use
-  Rhea at the bench, a Woodhouse / Codex ImageGen illustration. Its original is
-  in the Woodhouse Share Build Notes. Public card shares use the saved card
-  render with its real dimensions. Member/private shares use the brand image.
+- Sharing: the homepage, Cabinet and tour use the versioned landscape image
+  composed from the Midnight Cabinet illustration. Social downloads show Rhea
+  at the bench. Public character links use the saved card render with its real
+  dimensions and a compact X preview. Member/private shares use the brand image.
+- Writing: use [The Loftwah Voice v1.0](https://github.com/loftwah/woodhouse-new/blob/2df94cf9ed9b99bc0d56699e5206ef2e4a02b3f7/docs/LOFTWAH-VOICE.md).
+  Foilbury reads like a collector’s album: name the object and what the reader
+  can do with it. Keep production terminology for Studio and explain Foil where
+  it first affects a decision.
 
 ## Motion and sound
 
