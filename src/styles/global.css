@@ -7492,16 +7492,6 @@ html[data-motion="reduced"] .layered-card__effect {
   margin-top: 1.8rem;
 }
 
-.home-hero__note {
-  margin-top: 1.2rem;
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  letter-spacing: 0.12em;
-  line-height: 1.5;
-  text-transform: uppercase;
-}
-
 .home-artwork {
   width: min(100%, 34rem);
   justify-self: center;
@@ -7725,7 +7715,7 @@ html[data-motion="reduced"] .layered-card__effect {
 
 .home-shelf__row {
   display: grid;
-  grid-template-columns: 2.5rem minmax(0, 1.1fr) minmax(0, 1.8fr) 5.5rem 4rem 1.5rem;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.8fr) 5.5rem 4rem 1.5rem;
   align-items: center;
   gap: 1rem;
   padding: 1rem 0;
@@ -7738,7 +7728,6 @@ html[data-motion="reduced"] .layered-card__effect {
   background: var(--paper-2);
 }
 
-.home-shelf__index,
 .home-shelf__count {
   color: var(--muted);
   font-family: var(--font-mono);
@@ -7860,18 +7849,9 @@ html[data-motion="reduced"] .layered-card__effect {
 
 .home-feature {
   display: grid;
-  grid-template-columns: 2.5rem minmax(0, 1fr);
-  gap: 0.25rem 1rem;
+  gap: 0.25rem;
   padding: 1.25rem 0;
   border-bottom: 1px solid var(--line);
-}
-
-.home-feature__index {
-  grid-row: span 2;
-  color: var(--foil);
-  font-family: var(--font-mono);
-  font-size: 0.65rem;
-  letter-spacing: 0.1em;
 }
 
 .home-feature h3 {
@@ -7962,7 +7942,7 @@ html[data-motion="reduced"] .layered-card__effect {
 
 @media (max-width: 760px) {
   .home-shelf__row {
-    grid-template-columns: 2rem minmax(0, 1fr) 3rem 1.2rem;
+    grid-template-columns: minmax(0, 1fr) 3rem 1.2rem;
     gap: 0.75rem;
   }
 
