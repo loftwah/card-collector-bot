@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   assertMigrationParity,
+  firstEditTiming,
   releaseBudget,
   requireSameDeployment,
   requireSameSource,
@@ -28,6 +29,23 @@ test("the two-minute budget applies before display rounding", () => {
   assert.equal(releaseBudget(119.9).remaining_seconds, 0.1);
   assert.equal(releaseBudget(120).within_budget, true);
   assert.equal(releaseBudget(120.01).within_budget, false);
+});
+
+test("first-edit timing includes time before the release and preserves the budget boundary", () => {
+  const edit = "2026-12-01T08:00:00.000Z";
+  const release = Date.parse("2026-12-01T08:01:10.000Z");
+  const timing = firstEditTiming(edit, release, 50);
+  assert.equal(timing.before_release_seconds, 70);
+  assert.equal(timing.elapsed_seconds, 120);
+  assert.equal(timing.within_budget, true);
+  assert.equal(firstEditTiming(edit, release, 50.001).within_budget, false);
+});
+
+test("first-edit timing treats missing, invalid and future starts as unavailable", () => {
+  const release = Date.parse("2026-12-01T08:00:00.000Z");
+  for (const edit of [undefined, "today", "2026-12-01T19:00:00+11:00", "2026-12-01T08:00:01.000Z"]) {
+    assert.deepEqual(firstEditTiming(edit, release, 1), { status: "unavailable" });
+  }
 });
 
 const source = { sha: "a".repeat(40), tree_hash: "b".repeat(64), content_hash: "c".repeat(64) };

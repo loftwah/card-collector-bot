@@ -10,6 +10,27 @@ export function releaseBudget(elapsedSeconds) {
   };
 }
 
+/** Combine a recorded edit time with the monotonic duration measured by this release. */
+export function firstEditTiming(firstEdit, releaseStartedAt, releaseElapsedSeconds) {
+  const editedAt = Date.parse(firstEdit);
+  if (
+    typeof firstEdit !== "string" ||
+    !Number.isFinite(editedAt) ||
+    new Date(editedAt).toISOString() !== firstEdit ||
+    editedAt > releaseStartedAt
+  ) {
+    return { status: "unavailable" };
+  }
+  const beforeReleaseSeconds = (releaseStartedAt - editedAt) / 1_000;
+  return {
+    status: "measured",
+    first_edit_at: firstEdit,
+    release_started_at: new Date(releaseStartedAt).toISOString(),
+    before_release_seconds: Math.round(beforeReleaseSeconds * 10) / 10,
+    ...releaseBudget(beforeReleaseSeconds + releaseElapsedSeconds),
+  };
+}
+
 /** Fail closed when a routine deployment would require any D1 migration. */
 export function assertMigrationParity(local, remote) {
   const valid = (list) =>
