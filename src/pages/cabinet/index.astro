@@ -27,6 +27,7 @@ const selectedCollection = collectionSlug
 const categories = taxonomy.categories as Array<{ slug: string; name: string }>;
 const tags = taxonomy.tags as Array<{ slug: string; name: string }>;
 const filtered = Boolean(search || category || tag || collectionSlug);
+const additionalFilters = Number(Boolean(category)) + Number(Boolean(tag));
 function href(next: Partial<typeof filters>) {
   return `/cabinet${cabinetQuery({ ...filters, ...next })}`;
 }
@@ -57,7 +58,7 @@ const publicArtwork = characterArtwork.filter((art) =>
 
 <BaseLayout
   title={
-    selectedCollection ? `${selectedCollection.name} · Foilbury` : "The public showcase · Foilbury"
+    selectedCollection ? `${selectedCollection.name} · Foilbury` : "Cabinet · Foilbury"
   }
   description={
     selectedCollection?.description ??
@@ -70,22 +71,10 @@ const publicArtwork = characterArtwork.filter((art) =>
     <div class="gallery-shell">
       <div class="gallery-intro__row">
         <div class="gallery-intro__copy">
-          <p class="gallery-eyebrow">
-            <span>Public catalogue</span>
-            <span aria-hidden="true">/</span>
-            <span>
-              {cards.length} {cards.length === 1 ? "card" : "cards"}
-              {filtered ? " found" : ""}
-            </span>
-          </p>
-          <h1 class="gallery-title">
-            {selectedCollection ? selectedCollection.name : "The public showcase."}
-          </h1>
-          <p class="gallery-intro__lede">
-            {selectedCollection
-              ? selectedCollection.description
-              : "Characters from Bubbles, Fighter, Protocol 11 and the shared shelf."}
-          </p>
+          <h1 class="gallery-title">{selectedCollection?.name ?? "Cabinet"}</h1>
+          {selectedCollection?.description && (
+            <p class="gallery-intro__lede">{selectedCollection.description}</p>
+          )}
         </div>
         <form method="get" action="/cabinet" class="gallery-search" role="search">
           {collectionSlug ? <input type="hidden" name="collection" value={collectionSlug} /> : null}
@@ -110,7 +99,7 @@ const publicArtwork = characterArtwork.filter((art) =>
               type="search"
               name="search"
               value={search}
-              placeholder="Search the shelf"
+              placeholder="Search cards"
               autocomplete="off"
             />
           </label>
@@ -122,21 +111,27 @@ const publicArtwork = characterArtwork.filter((art) =>
 
       <div class="gallery-filters">
         <nav class="gallery-chips" aria-label="Filter by collection">
-          <a class="chip" data-active={!collectionSlug} href={href({ collection: "" })}>
-            All public
+          <a
+            class="chip"
+            data-active={!collectionSlug}
+            aria-current={!collectionSlug ? "page" : undefined}
+            href={href({ collection: "" })}
+          >
+            All collections
           </a>
           {collections.map((item) => (
             <a
               class="chip"
               data-active={collectionSlug === item.slug}
+              aria-current={collectionSlug === item.slug ? "page" : undefined}
               href={href({ collection: item.slug })}
             >
               {item.name}
             </a>
           ))}
         </nav>
-        <details class="gallery-details" open={Boolean(category || tag)}>
-          <summary>{category || tag ? "Filters active" : "Filters"}</summary>
+        <details class="gallery-details">
+          <summary>{additionalFilters ? `Filters (${additionalFilters})` : "Filters"}</summary>
           <div class="gallery-details__body">
             <label class="field">
               <span class="label">Category</span>
@@ -174,11 +169,6 @@ const publicArtwork = characterArtwork.filter((art) =>
               <button class="btn btn-primary btn-sm" type="submit" form="gallery-filter-form">
                 Apply filters
               </button>
-              {filtered ? (
-                <a class="btn btn-ghost btn-sm" href="/cabinet">
-                  Reset all
-                </a>
-              ) : null}
             </div>
           </div>
         </details>
@@ -190,38 +180,19 @@ const publicArtwork = characterArtwork.filter((art) =>
     </div>
   </section>
 
-  <div id="character-artwork" class="scroll-mt-20">
-    {!filtered && publicArtwork.length > 0 && (
-      <section class="gallery-shell editorial-art" aria-labelledby="artwork-heading">
-        <h2 id="artwork-heading" class="display-sm mb-4 text-3xl">
-          Character artwork
-        </h2>
-        <div class="editorial-art__grid">
-          {publicArtwork.map((art) => (
-            <figure>
-              <a href={`/cabinet/${art.slug}`} aria-label={`Browse cards for ${art.name}`}>
-                <img
-                  src={art.src}
-                  alt={art.alt}
-                  width={art.width}
-                  height={art.height}
-                  loading="lazy"
-                  decoding="async"
-                />
-              </a>
-              <figcaption>{art.title}</figcaption>
-            </figure>
-          ))}
-        </div>
-      </section>
-    )}
-  </div>
-
   <section
     class="gallery"
     aria-label={selectedCollection ? `${selectedCollection.name} cards` : "Public cards"}
   >
     <div class="gallery-shell">
+      <div class="gallery-results">
+        <p>{cards.length} {cards.length === 1 ? "card" : "cards"}</p>
+        {filtered ? (
+          <a href="/cabinet">Clear search and filters</a>
+        ) : publicArtwork.length > 0 ? (
+          <a href="#character-artwork">Character artwork</a>
+        ) : null}
+      </div>
       {gallery.length ? (
         <ul class="gallery-grid">
           {gallery.map(({ card, index, image, meta }) => (
@@ -253,21 +224,46 @@ const publicArtwork = characterArtwork.filter((art) =>
           ))}
         </ul>
       ) : (
-        <div class="empty mt-8">
+        <div class="empty">
           <div>
-            <p class="display-sm text-2xl">Nothing in this drawer.</p>
+            <h2 class="display-sm text-2xl">{filtered ? "No matching cards" : "The Cabinet is empty"}</h2>
             <p class="mt-2 text-sm">
-              Try another search, or{" "}
-              <a class="underline" href="/cabinet">
-                reset the filters
-              </a>
-              .
+              {filtered ? "Try a different name or clear your filters." : "Check back when new cards arrive."}
             </p>
           </div>
         </div>
       )}
     </div>
   </section>
+
+  {!filtered && publicArtwork.length > 0 && (
+    <section
+      id="character-artwork"
+      class="gallery-shell editorial-art scroll-mt-20"
+      aria-labelledby="artwork-heading"
+    >
+      <h2 id="artwork-heading" class="display-sm mb-4 text-3xl">
+        Character artwork
+      </h2>
+      <div class="editorial-art__grid">
+        {publicArtwork.map((art) => (
+          <figure>
+            <a href={`/cabinet/${art.slug}`} aria-label={`Browse cards for ${art.name}`}>
+              <img
+                src={art.src}
+                alt={art.alt}
+                width={art.width}
+                height={art.height}
+                loading="lazy"
+                decoding="async"
+              />
+            </a>
+            <figcaption>{art.title}</figcaption>
+          </figure>
+        ))}
+      </div>
+    </section>
+  )}
 </BaseLayout>
 
 <script>

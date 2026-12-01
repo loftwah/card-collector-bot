@@ -11510,19 +11510,7 @@ html[data-motion="reduced"] .layered-card__effect {
   min-width: 0;
 }
 
-.gallery-eyebrow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  font-family: var(--font-mono);
-  font-size: 0.625rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
 .gallery-title {
-  margin-top: 0.45rem;
   font-family: var(--font-display);
   font-size: clamp(1.9rem, 3.3vw, 3.25rem);
   font-weight: 500;
@@ -11696,6 +11684,25 @@ html[data-motion="reduced"] .layered-card__effect {
 
 .gallery {
   padding-block: 1.15rem 3rem;
+}
+
+.gallery-results {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+  margin-bottom: 0.8rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.gallery-results a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .gallery-grid {
