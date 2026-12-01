@@ -1,6 +1,10 @@
 const media = "/media/showcase/editorial";
 const woodhouse = "https://woodhouse.loftwah.com/campaign";
 
+export const cabinetShareImage = `${media}/cabinet-social-v1.jpg`;
+export const cabinetShareImageAlt =
+  "Characters worth keeping. Rhea's card in an illustrated cabinet.";
+
 export const editorialShareImage = `${media}/rhea-at-the-bench.jpg`;
 
 export const cabinetArtwork = {

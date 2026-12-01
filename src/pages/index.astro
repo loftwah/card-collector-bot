@@ -3,7 +3,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import { pageContext } from "../server/page";
 import { listPublicCollections } from "../server/modules/collections";
 import { collectionBanner, collectionMark } from "../lib/collection-art";
-import { cabinetArtwork, editorialShareImage } from "../lib/editorial-art";
+import { cabinetArtwork, cabinetShareImage, cabinetShareImageAlt } from "../lib/editorial-art";
 
 const ctx = await pageContext(Astro.request);
 const session = Astro.locals.foilbury;
@@ -35,8 +35,13 @@ const albumFeatures = [
 
 <BaseLayout
   title="Foilbury — characters worth keeping"
-  description="A free collectible-card cabinet for original worlds. Browse the public shelf, open a capsule and keep the copy you pull."
-  shareImage={editorialShareImage}
+  description={
+    ctx.config.previewUserIds
+      ? "Browse original collectible cards in Foilbury’s public cabinet. Collecting is free during the invitation-only preview."
+      : "Browse original collectible cards in Foilbury’s public cabinet, then open a capsule and keep the card you pull."
+  }
+  shareImage={cabinetShareImage}
+  shareImageAlt={cabinetShareImageAlt}
 >
   <script
     type="application/ld+json"

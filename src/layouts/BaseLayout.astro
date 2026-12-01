@@ -10,6 +10,8 @@ interface Props {
   shareImage?: string;
   shareImageWidth?: number;
   shareImageHeight?: number;
+  shareImageAlt?: string;
+  twitterCard?: "summary" | "summary_large_image";
   wide?: boolean;
   shell?: "site" | "player";
 }
@@ -20,6 +22,8 @@ const {
   shareImage,
   shareImageWidth = 1200,
   shareImageHeight = 630,
+  shareImageAlt = shareImage ? title : "Foilbury collectible-card cabinet",
+  twitterCard = "summary_large_image",
   shell = "site",
 } = Astro.props;
 const session = Astro.locals.foilbury;
@@ -79,15 +83,15 @@ const pageTitle = title.includes("Foilbury") ? title : `${title} · Foilbury`;
     <meta property="og:image" content={new URL(resolvedShareImage, Astro.site ?? Astro.url).href} />
     <meta property="og:image:width" content={String(shareImageWidth)} />
     <meta property="og:image:height" content={String(shareImageHeight)} />
-    <meta property="og:image:alt" content={`${pageTitle} — Foilbury`} />
-    <meta name="twitter:card" content="summary_large_image" />
+    <meta property="og:image:alt" content={shareImageAlt} />
+    <meta name="twitter:card" content={twitterCard} />
     <meta name="twitter:title" content={pageTitle} />
     <meta name="twitter:description" content={description} />
     <meta
       name="twitter:image"
       content={new URL(resolvedShareImage, Astro.site ?? Astro.url).href}
     />
-    <meta name="twitter:image:alt" content={`${pageTitle} — Foilbury`} />
+    <meta name="twitter:image:alt" content={shareImageAlt} />
   </head>
   <body>
     <a class="skip-link" href="#main">
