@@ -11,6 +11,7 @@ import { sourceState } from "./lib/source-identity.mjs";
 import { inspectBundle } from "./lib/release-artifact.mjs";
 import {
   assertMigrationParity,
+  firstEditTiming,
   releaseBudget,
   reportedUploadVersion,
   requireSameDeployment,
@@ -23,6 +24,7 @@ import { readLiveHome, verifyLive } from "./test-deployed.mjs";
 
 if (process.argv.length !== 2) throw new Error("Usage: pnpm deploy:production");
 
+const releaseStartedAt = Date.now();
 const started = performance.now();
 const signal = AbortSignal.timeout(RELEASE_BUDGET_SECONDS * 1000);
 const config = "wrangler.production.jsonc";
@@ -202,7 +204,13 @@ try {
   failure = error.message;
 }
 
-const budget = { ...releaseBudget(elapsed()), ...timings };
+const releaseElapsedSeconds = elapsed();
+const budget = { ...releaseBudget(releaseElapsedSeconds), ...timings };
+const firstEdit = firstEditTiming(
+  process.env.FOILBURY_FIRST_EDIT_AT,
+  releaseStartedAt,
+  releaseElapsedSeconds,
+);
 const verified = failure === null && budget.within_budget;
 const dir = ".foilbury/evidence";
 const file = path.join(dir, `release-receipt-${source.sha.slice(0, 12)}-${randomUUID()}.json`);
@@ -226,6 +234,7 @@ fs.writeFileSync(
       unverified_reason: failure ?? (verified ? null : "Exceeded the release budget."),
       elapsed_seconds: budget.elapsed_seconds,
       budget,
+      first_edit_to_release_result: firstEdit,
     },
     null,
     2,
@@ -240,3 +249,11 @@ if (!verified) {
 console.log(
   `Production verified: ${source.sha} / ${deployedVersion} in ${budget.elapsed_seconds}s. Receipt: ${file}`,
 );
+if (firstEdit.status === "measured") {
+  console.log(
+    `First edit through release smoke: ${firstEdit.elapsed_seconds}s. Affected-flow acceptance is recorded separately.`,
+  );
+  if (!firstEdit.within_budget) console.warn("First edit through release smoke exceeded 120s.");
+} else {
+  console.log("First edit through release smoke: unavailable (no valid start time).");
+}
