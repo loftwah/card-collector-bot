@@ -50,18 +50,17 @@ try {
     let url = new URL(page.url());
     assert.equal(url.searchParams.get("collection"), slug);
     assert.equal(url.searchParams.get("search"), "sentinel");
-    const all = page.getByRole("link", { name: "All public" });
+    const all = page.getByRole("link", { name: "All collections" });
     await all.click();
     url = new URL(page.url());
     assert.equal(url.searchParams.get("collection"), null);
     assert.equal(url.searchParams.get("search"), "sentinel");
     await page.goto("/cabinet?category=unknown&tag=unknown");
-    assert.equal(await page.locator("details.gallery-details").getAttribute("open"), "");
-    assert.match(
-      await page.locator("details.gallery-details > summary").innerText(),
-      /filters active/i,
-      "open filters must say so",
-    );
+    const details = page.locator("details.gallery-details");
+    assert.equal(await details.getAttribute("open"), null);
+    assert.equal(await details.locator("summary").innerText(), "Filters (2)");
+    assert.ok(await page.getByRole("heading", { name: "No matching cards" }).isVisible());
+    await details.locator("summary").click();
     const preserved = new URL(
       await page.locator('a.chip[href*=\"collection=\"]').first().getAttribute("href"),
       base,
@@ -74,6 +73,7 @@ try {
     url = new URL(page.url());
     assert.equal(url.searchParams.get("category"), "unknown");
     assert.equal(url.searchParams.get("tag"), "unknown");
+    await details.locator("summary").click();
     await page.getByLabel("Category").selectOption("");
     await page.getByLabel("Tag").selectOption("");
     await page.getByRole("button", { name: "Apply filters" }).click();
