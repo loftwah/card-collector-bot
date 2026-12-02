@@ -153,6 +153,8 @@ export async function listCards(
     params.push(options.slug);
   }
   if (options.publicOnly) {
+    where.push("EXISTS (SELECT 1 FROM fb_catalogue_releases WHERE tenant_id = ? AND status = 'active')");
+    params.push(ctx.tenant.id);
     const pub = publicCollectionSql("cvis");
     const hidden = publicCollectionSql("chidden");
     where.push(`EXISTS (
@@ -197,14 +199,6 @@ export async function listCards(
       "EXISTS (SELECT 1 FROM fb_collection_cards cc JOIN fb_collections c ON c.id = cc.collection_id WHERE cc.card_id = cd.id AND c.slug = ? AND c.archived_at IS NULL)",
     );
     params.push(options.collection);
-  }
-  if (options.publicOnly) {
-    const release = await first<{ id: string }>(
-      ctx.db,
-      "SELECT id FROM fb_catalogue_releases WHERE tenant_id = ? AND status = 'active' LIMIT 1",
-      ctx.tenant.id,
-    );
-    if (!release) return [];
   }
   const exactName = options.preferExactName ? options.search : undefined;
   const order = exactName
