@@ -18,6 +18,8 @@ describe("catalogue lifecycle", () => {
     await expect(setCardStatus(owner, draft.id, "published")).rejects.toMatchObject({ code: "no_published_variant" });
     await expect(setCardStatus(owner, draft.id, "retired")).rejects.toMatchObject({ code: "invalid_transition" });
 
+    expect(await listCards(owner, { publicOnly: true })).toHaveLength(0);
+
     const release = await publishCatalogue(owner);
     expect(release.version).toBe(1);
     expect(release.checksum).toMatch(/^[a-f0-9]{64}$/);
