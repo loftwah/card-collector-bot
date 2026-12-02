@@ -1,33 +1,46 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import CardInspector from "../components/player/CardInspector";
-import { pageContext, pickVariant, publicStats } from "../server/page";
-import { listCards } from "../server/modules/catalogue";
+import { pageContext } from "../server/page";
+import { listCards, type CardView } from "../server/modules/catalogue";
 import { listPublicCollections } from "../server/modules/collections";
 import { first } from "../server/db";
+import type { Ctx } from "../server/context";
 import { displayFinish } from "../lib/utils";
 import { cabinetShareImage, cabinetShareImageAlt } from "../lib/editorial-art";
 
 const ctx = await pageContext(Astro.request);
 const invitationOnly = Boolean(ctx.config.previewUserIds);
 const user = ctx.user;
-const [cards, collections, stats, economy] = await Promise.all([
-  listCards(ctx, { publicOnly: true, limit: 60 }),
+function inspectableCard(card: CardView) {
+  const variant = card.editions
+    .flatMap((edition) => edition.variants)
+    .find((item) => item.render_url && item.back_render_url);
+  return variant ? { card, variant } : null;
+}
+
+async function tourSample(ctx: Ctx) {
+  const [pippa] = await listCards(ctx, { publicOnly: true, slug: "pippa", limit: 1 });
+  const preferred = pippa && inspectableCard(pippa);
+  if (preferred) return preferred;
+
+  const publicCards = await listCards(ctx, { publicOnly: true, limit: 60 });
+  for (const card of publicCards) {
+    const sample = inspectableCard(card);
+    if (sample) return sample;
+  }
+  return null;
+}
+
+const [hero, collections, economy] = await Promise.all([
+  tourSample(ctx),
   listPublicCollections(ctx),
-  publicStats(ctx),
   first<{ starter_grant: number; daily_reward: number; daily_cooldown_seconds: number }>(
     ctx.db,
     "SELECT starter_grant, daily_reward, daily_cooldown_seconds FROM fb_economy_settings WHERE tenant_id = ?",
     ctx.tenant.id,
   ),
 ]);
-const featured = cards
-  .map((card) => {
-    const variant = card.editions.flatMap((edition) => edition.variants).find((item) => item.render_url && item.back_render_url);
-    return variant ? { card, variant } : null;
-  })
-  .filter(Boolean) as Array<{ card: (typeof cards)[number]; variant: NonNullable<ReturnType<typeof pickVariant>> }>;
-const hero = featured.find(({ card }) => card.slug === "pippa") ?? featured[0] ?? null;
 const exampleCollection = collections.find((collection) => collection.id === hero?.card.collections[0]?.id) ?? collections[0];
 const step = Math.min(6, Math.max(1, Math.floor(Number(Astro.url.searchParams.get("step") ?? 1) || 1)));
 const finishExamples = hero
@@ -114,7 +127,7 @@ const fmtDuration = (seconds: number) => seconds >= 3600 ? `${Math.round(seconds
     <article id="step-1" class="tour-step" tabindex="-1">
       <div>
         <h2 class="display-sm text-[clamp(1.35rem,6vw,1.875rem)]">Explore the public cabinet</h2>
-        <p class="mt-3 max-w-3xl text-[var(--muted)]">Start with {stats.cards} cards across {collections.length} original Loftwah worlds. You can browse without signing in.</p>
+        <p class="mt-3 max-w-3xl text-[var(--muted)]">Browse cards from original Loftwah worlds without signing in.</p>
         <div class="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {collections.map((collection) => (
             <a class="border border-[var(--line)] bg-[var(--paper)] p-4 no-underline transition-colors hover:border-[var(--ink)]" href={`/cabinet?collection=${collection.slug}`}>
