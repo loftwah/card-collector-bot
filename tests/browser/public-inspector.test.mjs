@@ -88,12 +88,12 @@ test(
         const response = reviewPage.waitForResponse("**/api/review/First");
         finishReview();
         await response;
-        assert.equal(await reviewPage.getByRole("status").innerText(), "");
+        assert.equal(await reviewPage.getByRole("region", { name: "Review this card" }).getByRole("status").innerText(), "");
         await reviewPage.getByRole("button", { name: "Previous card" }).click();
         await reviewPage.getByText("Saved: keep", { exact: true }).waitFor();
         assert.equal(await comment.inputValue(), "First candidate only");
         await reviewPage.getByRole("button", { name: "Next card" }).click();
-        assert.equal(await reviewPage.getByRole("status").innerText(), "");
+        assert.equal(await reviewPage.getByRole("region", { name: "Review this card" }).getByRole("status").innerText(), "");
         const secondVote = reviewPage.waitForRequest("**/api/review/Second");
         await reviewPage.getByRole("button", { name: "Keep Second" }).click();
         await secondVote;
