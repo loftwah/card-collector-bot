@@ -204,9 +204,12 @@ test(
         assert.equal(await stage.getAttribute("data-flipped"), "false");
         await page.keyboard.press("Escape");
         assert.equal(await stage.getAttribute("data-mode"), "flat");
-        const controls = await page.locator(".card-inspector__controls").boundingBox();
+        const bounds = await stage.evaluate((element) => ({
+          cardBottom: element.getBoundingClientRect().bottom,
+          controlsTop: element.closest(".card-inspector").querySelector(".card-inspector__controls").getBoundingClientRect().top,
+        }));
         assert.ok(
-          controls && controls.y >= current.y + current.height - 1,
+          bounds.controlsTop >= bounds.cardBottom - 1,
           `${label}: controls overlap card`,
         );
         assert.equal(
