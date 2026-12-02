@@ -1712,6 +1712,42 @@ html[data-motion="reduced"] .layered-card__effect {
   }
 }
 
+.public-print {
+  display: grid;
+  gap: 1rem 2rem;
+  align-items: start;
+}
+
+.public-print__object .card-inspector__stage {
+  max-width: min(100%, clamp(200px, 29vh, 340px));
+}
+
+.public-print__object .card-inspector__controls button {
+  min-height: 44px;
+}
+
+@media (min-width: 760px) {
+  .public-print {
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  }
+
+  .public-print__heading {
+    grid-column: 2;
+  }
+
+  .public-print__object .card-inspector__stage {
+    max-width: min(100%, clamp(260px, 38vh, 360px));
+  }
+
+  .public-print__object {
+    grid-area: 1 / 1 / span 2;
+  }
+
+  .public-print__notes {
+    grid-column: 2;
+  }
+}
+
 /* Public showcase: a warmer, more energetic surface without turning the
    collecting journey into a dashboard. */
 .hero-wash {

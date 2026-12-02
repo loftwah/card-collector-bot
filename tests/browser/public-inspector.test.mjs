@@ -58,7 +58,7 @@ test(
       server.kill("SIGTERM");
       throw error;
     });
-    const browser = await chromium.launch();
+    const browser = await chromium.launch({ channel: process.env.FOILBURY_BROWSER_CHANNEL || undefined });
     try {
       const reviewPage = await browser.newPage();
       let finishReview;
@@ -88,12 +88,12 @@ test(
         const response = reviewPage.waitForResponse("**/api/review/First");
         finishReview();
         await response;
-        assert.equal(await reviewPage.getByRole("status").innerText(), "");
+        assert.equal(await reviewPage.getByRole("region", { name: "Review this card" }).getByRole("status").innerText(), "");
         await reviewPage.getByRole("button", { name: "Previous card" }).click();
         await reviewPage.getByText("Saved: keep", { exact: true }).waitFor();
         assert.equal(await comment.inputValue(), "First candidate only");
         await reviewPage.getByRole("button", { name: "Next card" }).click();
-        assert.equal(await reviewPage.getByRole("status").innerText(), "");
+        assert.equal(await reviewPage.getByRole("region", { name: "Review this card" }).getByRole("status").innerText(), "");
         const secondVote = reviewPage.waitForRequest("**/api/review/Second");
         await reviewPage.getByRole("button", { name: "Keep Second" }).click();
         await secondVote;
@@ -132,9 +132,9 @@ test(
           waitUntil: "networkidle",
         });
         if (label === "zoom") await page.evaluate(() => { document.body.style.zoom = "2"; });
-        const initial = await page.locator(".card-face").boundingBox();
+        const initial = await page.locator(".card-inspector__stage").boundingBox();
         assert.ok(initial && Math.abs(initial.width / initial.height - 5 / 7) < 0.01);
-        await page.getByRole("button", { name: "Show back" }).click();
+        await page.getByRole("button", { name: "View back" }).click();
         await page.getByRole("button", { name: "Inspect in 3D" }).focus();
         await page.evaluate(() => {
           window.__inspectionFocusGap = false;
@@ -204,9 +204,12 @@ test(
         assert.equal(await stage.getAttribute("data-flipped"), "false");
         await page.keyboard.press("Escape");
         assert.equal(await stage.getAttribute("data-mode"), "flat");
-        const controls = await page.locator(".card-inspector__controls").boundingBox();
+        const bounds = await stage.evaluate((element) => ({
+          cardBottom: element.getBoundingClientRect().bottom,
+          controlsTop: element.closest(".card-inspector").querySelector(".card-inspector__controls").getBoundingClientRect().top,
+        }));
         assert.ok(
-          controls && controls.y >= current.y + current.height - 1,
+          bounds.controlsTop >= bounds.cardBottom - 1,
           `${label}: controls overlap card`,
         );
         assert.equal(
