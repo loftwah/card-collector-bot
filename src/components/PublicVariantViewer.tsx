@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { displayFinish, printTitle as editionPrintTitle } from "@/lib/utils";
 import CardViewer from "./cards/CardViewer";
 import CardInspector from "./player/CardInspector";
 import { artworkOriginLabel } from "@/lib/artwork-origin";
+import { publicPrintHref, publicPrintIndex } from "@/lib/public-print";
 
 interface Variant {
   id: string;
@@ -22,25 +23,11 @@ function printTitleOf(variant?: Variant): string | null {
   return editionPrintTitle(variant?.edition_name);
 }
 
-const FINISH_RANK: Record<string, number> = { diamond: 4, gold: 3, silver: 2, plain: 1 };
-
-/** Open on the strongest published object, not whichever row was inserted first. */
-function bestVariantIndex(variants: Variant[]): number {
-  let best = 0;
-  let bestScore = -1;
-  variants.forEach((variant, index) => {
-    if (!variant.render_url) return;
-    const score = (FINISH_RANK[variant.material_key] ?? 1) * 2 + (variant.back_render_url ? 1 : 0);
-    if (score > bestScore) {
-      bestScore = score;
-      best = index;
-    }
-  });
-  return best;
-}
-
 export default function PublicVariantViewer({
   cabinetHref,
+  printPath,
+  initialPrintId,
+  unavailablePrint = false,
   name,
   subtitle,
   description,
@@ -58,6 +45,9 @@ export default function PublicVariantViewer({
   reviewStatus,
 }: {
   cabinetHref: string;
+  printPath?: string;
+  initialPrintId?: string;
+  unavailablePrint?: boolean;
   name: string;
   subtitle: string | null;
   description: string;
@@ -75,7 +65,10 @@ export default function PublicVariantViewer({
   reviewStatus?: string;
 }) {
   const [ready, setReady] = useState(false);
-  const [selected, setSelected] = useState(() => bestVariantIndex(variants));
+  const [selected, setSelected] = useState(() => publicPrintIndex(variants, initialPrintId));
+  const [share, setShare] = useState<{ id: string; copied: boolean } | null>(null);
+  const [copying, setCopying] = useState(false);
+  const copyInFlight = useRef(false);
   useEffect(() => {
     setReady(true);
   }, []);
@@ -85,6 +78,24 @@ export default function PublicVariantViewer({
     : null;
   const printTitle = printTitleOf(variant);
   const fallbackBack = cardBackUrl ?? "/brand/card-back.webp";
+  const shareHref = printPath && variant?.render_url ? publicPrintHref(printPath, variant.id) : null;
+
+  async function copyPrintLink() {
+    if (!shareHref || !variant || copyInFlight.current) return;
+    copyInFlight.current = true;
+    setCopying(true);
+    const id = variant.id;
+    const url = new URL(shareHref, window.location.origin);
+    try {
+      await navigator.clipboard.writeText(url.href);
+      setShare({ id, copied: true });
+    } catch {
+      setShare({ id, copied: false });
+    } finally {
+      copyInFlight.current = false;
+      setCopying(false);
+    }
+  }
   const editionKey = (item: Variant) => item.edition_id ?? item.edition_name ?? name;
   const editions = new Map(variants.map((item) => [editionKey(item), printTitleOf(item) ?? name]));
   const editionLabels = new Map<string, string>();
@@ -113,6 +124,9 @@ export default function PublicVariantViewer({
         ) : null}
       </header>
       <div className="public-print__object min-w-0">
+        {unavailablePrint ? (
+          <p className="mb-3 text-sm text-[var(--muted)]">This print is unavailable. Showing a published print.</p>
+        ) : null}
         {variants.length > 1 ? (
           <label className="field mb-3">
             <span>Print and finish</span>
@@ -157,6 +171,18 @@ export default function PublicVariantViewer({
               : []
           }
         />
+        {shareHref && variant ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button className="btn btn-secondary btn-sm min-h-11" type="button" disabled={!ready || copying} onClick={copyPrintLink}>
+              Copy print link
+            </button>
+            <span role="status" className="text-sm text-[var(--muted)]">
+              {share?.id === variant.id && (share.copied ? "Print link copied" : (
+                <a className="text-link" href={shareHref}>Open print link</a>
+              ))}
+            </span>
+          </div>
+        ) : null}
         {variant?.render_url ? (
           <noscript>
             <a className="text-link" href={variant.back_render_url ?? fallbackBack}>View the card back</a>
