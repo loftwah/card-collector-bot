@@ -283,20 +283,6 @@ function resolveBanner(
   };
 }
 
-function resolveFeatured(
-  selection: ProfilePresentationSelection,
-  options: ProfilePresentationOptions,
-  favourites: ProfileCopyView[],
-  notes: string[],
-): ProfileCopyView | null {
-  if (selection.featuredInstanceId) {
-    const saved = options.copies.find((copy) => copy.id === selection.featuredInstanceId);
-    if (saved) return saved;
-    notes.push("The featured copy is no longer in your collection. Showing your first available favourite.");
-  }
-  return favourites[0] ?? options.copies[0] ?? null;
-}
-
 function orderSelected<T extends { id: string }>(selectedIds: string[], available: T[], max: number): T[] {
   if (!selectedIds.length) return available.slice(0, max);
   const byId = new Map(available.map((item) => [item.id, item]));
@@ -309,6 +295,15 @@ function orderSelected<T extends { id: string }>(selectedIds: string[], availabl
   return ordered;
 }
 
+export function resolveProfileCopies<T extends { id: string; favourite: boolean | number }>(
+  selection: ProfilePresentationSelection,
+  copies: T[],
+) {
+  const favourites = orderSelected(selection.favouriteInstanceIds, copies.filter((copy) => copy.favourite), 8);
+  const chosen = copies.find((copy) => copy.id === selection.featuredInstanceId) ?? null;
+  return { featured: chosen ?? favourites[0] ?? copies[0] ?? null, chosen, favourites };
+}
+
 export function resolveProfilePresentation(
   selection: ProfilePresentationSelection,
   options: ProfilePresentationOptions,
@@ -317,9 +312,10 @@ export function resolveProfilePresentation(
   const notes: string[] = [];
   const portrait = resolvePortrait(selection, options, notes);
   const banner = resolveBanner(selection, options, notes);
-  const favouriteCopies = options.copies.filter((copy) => copy.favourite);
-  const favourites = orderSelected(selection.favouriteInstanceIds, favouriteCopies, 8);
-  const featured = resolveFeatured(selection, options, favourites, notes);
+  const { featured, chosen, favourites } = resolveProfileCopies(selection, options.copies);
+  if (selection.featuredInstanceId && !chosen) {
+    notes.push("The featured copy is no longer in your collection.");
+  }
   const badges = orderSelected(selection.badgeIds, options.badges, 6);
   return {
     version,

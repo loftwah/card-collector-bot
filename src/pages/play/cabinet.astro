@@ -10,14 +10,16 @@ import { CARD_STYLE_LABEL } from "../../lib/card-styles";
 
 const ctx = await pageContext(Astro.request);
 if (!ctx.user) return Astro.redirect(`/login?next=${encodeURIComponent("/play/cabinet")}`);
-const cabinet = await getCabinet(ctx);
-const { stats, recent, favourites, shelves, close } = cabinet;
+const cabinet = await getCabinet(ctx, { includeDisplay: true });
+const { stats, recent, display, shelves, close } = cabinet;
 const displayName = ctx.user.displayName;
-const pinned = favourites[0] ?? recent[0] ?? null;
+const pinned = display.featured;
+const inspectHref = (id: string, section: "display" | "recent" | "shelves") =>
+  `/play/card/${encodeURIComponent(id)}?from=cabinet-${section}`;
 const pinnedShelf = pinned
   ? (shelves.find((shelf) => shelf.cards.some((card) => card.id === pinned.id)) ?? null)
   : null;
-const morePinned = favourites.slice(1, 4);
+const morePinned = display.favourites;
 const audienceLabel = (audience: string | undefined) =>
   audience === "public" ? "Public showcase" : audience === "private" ? "Private" : "Member album";
 const pinnedFacts = pinned
@@ -39,81 +41,20 @@ const pinnedFacts = pinned
         : null,
       front: pinned.render_url,
       back: pinned.back_render_url,
-      href: `/play/card/${pinned.id}`,
+      href: inspectHref(pinned.id, "display"),
     }
   : null;
-const nextAction =
-  stats.copies === 0
-    ? "Open your first capsule. The card is yours to keep, with its serial and finish."
-    : stats.dailyReady
-      ? `Your daily ${stats.dailyReward} Foil is ready. Open a capsule or take a moment to arrange your display.`
-      : stats.cheapestCapsule
-        ? `The next capsule costs ✦ ${stats.cheapestCapsule.price}. Browse a collection while your allowance returns.`
-        : "Browse the collections and decide what your cabinet needs next.";
+
 ---
 
 <PlayerLayout title="Cabinet · Foilbury">
   <div class="cabinet-page">
     <header class="cabinet-hero">
-      <div class="cabinet-hero__copy">
-        <p class="eyebrow">The cabinet</p>
-        <h1 class="page-title">{displayName}’s cabinet</h1>
-        <p class="cabinet-hero__lede">
-          Your owned copies, the collections they belong to, and the next thing worth opening. Every
-          serial here is yours.
-        </p>
-        <div class="cabinet-hero__actions">
-          <a class="btn btn-primary" href="/play/draw">
-            Open a capsule
-          </a>
-          <a class="btn btn-secondary" href="/play/profile#customise">
-            Arrange display
-          </a>
-          <a class="btn btn-secondary" href="/play/progress">See your progress</a>
-          <ShareLinkButton client:load kind="profile" label="Share my cabinet" size="md" />
-        </div>
-      </div>
-      <aside class="cabinet-balance" aria-label="Your Foil and daily allowance">
-        <p class="cabinet-balance__label">Foil on hand</p>
-        <p class="cabinet-balance__value">✦ {stats.balance}</p>
-        <p class="cabinet-balance__meta">
-          {stats.dailyReady
-            ? `Daily +${stats.dailyReward} ready`
-            : `Next daily +${stats.dailyReward} later`}
-        </p>
-        {stats.cheapestCapsule ? (
-          <p class="cabinet-balance__note">
-            Next capsule: {stats.cheapestCapsule.name} · ✦ {stats.cheapestCapsule.price}
-          </p>
-        ) : (
-          <p class="cabinet-balance__note">No capsule pool is open right now.</p>
-        )}
-      </aside>
+      <h1 class="page-title">{displayName}’s cabinet</h1>
+      {stats.copies > 0 && (
+        <a class="btn btn-primary" href="/play/draw">Open a capsule</a>
+      )}
     </header>
-
-    <dl class="cabinet-stats">
-      <div>
-        <dt>Subjects</dt>
-        <dd>{stats.subjects}</dd>
-      </div>
-      <div>
-        <dt>Copies</dt>
-        <dd>{stats.copies}</dd>
-      </div>
-      <div>
-        <dt>Favourites</dt>
-        <dd>{stats.favourites}</dd>
-      </div>
-      <div>
-        <dt>Badges</dt>
-        <dd>{stats.badges}</dd>
-      </div>
-    </dl>
-
-    <p class="cabinet-next">
-      <span class="cabinet-next__label">Next</span>
-      {nextAction}
-    </p>
 
     {stats.copies === 0 ? (
       <section class="cabinet-empty">
@@ -121,8 +62,7 @@ const nextAction =
         <div>
           <h2 class="display-sm text-3xl">Your cabinet is waiting.</h2>
           <p class="mt-2 max-w-xl text-sm text-[var(--muted)]">
-            Open a capsule to receive one real card copy with its own serial, finish and collection
-            mark. Then pin it to your profile when you are ready to show it off.
+            Open a capsule to start collecting. Choose a favourite when you have a card to display.
           </p>
           <div class="mt-4 flex flex-wrap gap-2">
             <a class="btn btn-primary" href="/play/draw">
@@ -134,18 +74,25 @@ const nextAction =
           </div>
         </div>
       </section>
+    ) : !pinned ? (
+      <section class="cabinet-empty">
+        <div>
+          <h2 class="display-sm text-3xl">Your copies are reserved</h2>
+          <p class="mt-2 text-sm text-[var(--muted)]">Open your collection to see the copies you’ve kept.</p>
+          <a class="btn btn-secondary mt-4" href="/play/collection">View all copies</a>
+        </div>
+      </section>
     ) : (
       <>
-        <section class="cabinet-pinned" aria-labelledby="cabinet-pinned-title">
+        <section id="cabinet-display" class="cabinet-pinned" aria-labelledby="cabinet-pinned-title">
           <div class="cabinet-section-head">
             <div>
-              <p class="eyebrow">Pinned display</p>
               <h2 id="cabinet-pinned-title" class="cabinet-section-title">
-                {favourites.length ? "The cards you chose" : "Your latest arrival"}
+                {display.curated ? "On display" : "Latest pull"}
               </h2>
             </div>
-            <a class="cabinet-section-link" href="/play/profile#customise">
-              Edit display →
+            <a class="btn btn-secondary btn-sm" href="/play/profile#customise">
+              Arrange display
             </a>
           </div>
           {pinned ? (
@@ -176,14 +123,14 @@ const nextAction =
                     {pinnedShelf?.collection.name ?? pinned.collection_name ?? "Your cabinet"}
                   </p>
                   <h3 class="cabinet-pinned__name">{pinned.card_name}</h3>
-                  <p class="cabinet-pinned__meta">
-                    {printTitle(pinned.edition_name) ?? pinned.variant_name}
-                  </p>
+                  {printTitle(pinned.edition_name) && (
+                    <p class="cabinet-pinned__meta">{printTitle(pinned.edition_name)}</p>
+                  )}
                   <p class="cabinet-pinned__serial">{pinned.serial}</p>
                   <p class="cabinet-pinned__finish">
                     {displayFinish(pinned.variant_name, pinned.material_key, pinned.effect_key)}
                   </p>
-                  <a class="btn btn-primary btn-sm" href={`/play/card/${pinned.id}`}>
+                  <a class="btn btn-primary btn-sm" href={inspectHref(pinned.id, "display")}>
                     Inspect this copy
                   </a>
                 </div>
@@ -207,7 +154,7 @@ const nextAction =
                         collection_name: card.collection_name,
                         audience: "Member album",
                       }}
-                      eager
+                      inspectHref={inspectHref(card.id, "display")}
                     />
                   ))}
                 </div>
@@ -216,7 +163,7 @@ const nextAction =
           ) : null}
         </section>
 
-        <section class="cabinet-recent" aria-labelledby="cabinet-recent-title">
+        <section id="cabinet-recent" class="cabinet-recent" aria-labelledby="cabinet-recent-title">
           <div class="cabinet-section-head">
             <div>
               <p class="eyebrow">Recent pulls</p>
@@ -231,6 +178,7 @@ const nextAction =
           <div class="cabinet-recent__rail" data-card-grid>
             {recent.slice(0, 6).map((card) => (
               <ProfileCard
+                inspectHref={inspectHref(card.id, "recent")}
                 card={{
                   id: card.id,
                   card_name: card.card_name,
@@ -251,7 +199,7 @@ const nextAction =
           </div>
         </section>
 
-        <section class="cabinet-shelves" aria-labelledby="cabinet-shelves-title">
+        <section id="cabinet-shelves" class="cabinet-shelves" aria-labelledby="cabinet-shelves-title">
           <div class="cabinet-section-head">
             <div>
               <p class="eyebrow">Your shelves</p>
@@ -323,6 +271,7 @@ const nextAction =
                 <div class="cabinet-shelf__cards" data-card-grid>
                   {shelf.cards.map((card) => (
                     <ProfileCard
+                      inspectHref={inspectHref(card.id, "shelves")}
                       card={{
                         id: card.id,
                         card_name: card.card_name,
@@ -382,5 +331,47 @@ const nextAction =
         </section>
       </>
     )}
+    <div class="cabinet-overview">
+      <div class="cabinet-overview__collection">
+        <dl class="cabinet-stats">
+          <div>
+            <dt>Subjects</dt>
+            <dd>{stats.subjects}</dd>
+          </div>
+          <div>
+            <dt>Copies</dt>
+            <dd>{stats.copies}</dd>
+          </div>
+          <div>
+            <dt>Favourites</dt>
+            <dd>{stats.favourites}</dd>
+          </div>
+          <div>
+            <dt>Badges</dt>
+            <dd>{stats.badges}</dd>
+          </div>
+        </dl>
+        <div class="cabinet-hero__actions">
+          <a class="btn btn-secondary" href="/play/progress">See your progress</a>
+          <ShareLinkButton client:load kind="profile" label="Share my cabinet" size="md" />
+        </div>
+      </div>
+      <aside class="cabinet-balance" aria-label="Your Foil and daily allowance">
+        <p class="cabinet-balance__label">Foil on hand</p>
+        <p class="cabinet-balance__value">✦ {stats.balance}</p>
+        <p class="cabinet-balance__meta">
+          {stats.dailyReady
+            ? `Daily +${stats.dailyReward} ready`
+            : `Next daily +${stats.dailyReward} later`}
+        </p>
+        {stats.cheapestCapsule ? (
+          <p class="cabinet-balance__note">
+            Next capsule: {stats.cheapestCapsule.name} · ✦ {stats.cheapestCapsule.price}
+          </p>
+        ) : (
+          <p class="cabinet-balance__note">No capsule pool is open right now.</p>
+        )}
+      </aside>
+    </div>
   </div>
 </PlayerLayout>

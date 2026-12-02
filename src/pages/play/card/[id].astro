@@ -13,11 +13,14 @@ import { CARD_STYLE_LABEL } from "../../../lib/card-styles";
 
 const ctx = await pageContext(Astro.request);
 const instanceId = Astro.params.id ?? "";
+const from = Astro.url.searchParams.get("from");
+const cabinetSection = ["cabinet-display", "cabinet-recent", "cabinet-shelves"].find((section) => section === from);
+const returnHref = cabinetSection ? `/play/cabinet#${cabinetSection}` : "/play/collection";
 let detail;
 try {
   detail = await getInstance(ctx, instanceId);
 } catch {
-  return Astro.redirect("/play/collection");
+  return Astro.redirect(returnHref);
 }
 const { instance, history, draws } = detail;
 const ownedCopy = await first<{ id: string }>(
@@ -118,7 +121,7 @@ const eventLabel: Record<string, string> = {
     class="mb-6 font-mono text-[0.62rem] uppercase tracking-[0.12em] text-[var(--muted)]"
     aria-label="Breadcrumb"
   >
-    <a href="/play/collection">Collection</a> <span aria-hidden="true">/</span>{" "}
+    <a href={returnHref}>{cabinetSection ? "Cabinet" : "Collection"}</a> <span aria-hidden="true">/</span>{" "}
     <span>{instance.card_name}</span>
   </nav>
 

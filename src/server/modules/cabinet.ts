@@ -3,7 +3,8 @@ import { all, first } from "../db";
 import { countInventory, getInventory, type InventoryRow } from "./collection";
 import { listAchievements } from "./achievements";
 import { collectionProgress, listCollections, type CollectionSummary } from "./collections";
-import { getEconomy } from "./economy";
+import { getEconomy, getPreferences } from "./economy";
+import { resolveProfileCopies } from "./profile-presentation";
 import { listEligiblePools } from "./pools";
 import { getWalletSummary } from "./wallet";
 
@@ -38,7 +39,7 @@ export interface CabinetView {
     cheapestCapsule: { name: string; price: number } | null;
   };
   recent: InventoryRow[];
-  favourites: InventoryRow[];
+  display: { featured: InventoryRow | null; favourites: InventoryRow[]; curated: boolean };
   shelves: CabinetShelf[];
   close: CabinetCloseTarget[];
 }
@@ -47,7 +48,7 @@ export interface CabinetView {
  * One read for the cabinet landing surface. The collection shelves are real
  * owned copies; a collection never borrows a card render as its identity.
  */
-export async function getCabinet(ctx: Ctx): Promise<CabinetView> {
+export async function getCabinet(ctx: Ctx, { includeDisplay = false } = {}): Promise<CabinetView> {
   const user = ctx.user;
   if (!user) {
     return {
@@ -63,17 +64,17 @@ export async function getCabinet(ctx: Ctx): Promise<CabinetView> {
         cheapestCapsule: null,
       },
       recent: [],
-      favourites: [],
+      display: { featured: null, favourites: [], curated: false },
       shelves: [],
       close: [],
     };
   }
 
-  const [collections, recent, favourites, totalCopies, subjectRow, favouriteCopies, achievements, wallet, economy, pools, lastDaily] =
+  const recentCopies = getInventory(ctx, { limit: 8, status: "owned" });
+  const [collections, recent, totalCopies, subjectRow, favouriteCopies, achievements, wallet, economy, pools, lastDaily, display] =
     await Promise.all([
       listCollections(ctx),
-      getInventory(ctx, { limit: 8, status: "owned" }),
-      getInventory(ctx, { limit: 6, favourite: true, status: "owned" }),
+      recentCopies,
       countInventory(ctx),
       first<{ subjects: number }>(
         ctx.db,
@@ -92,6 +93,7 @@ export async function getCabinet(ctx: Ctx): Promise<CabinetView> {
         ctx.tenant.id,
         user.id,
       ),
+      includeDisplay ? getCabinetDisplay(ctx, recentCopies) : { featured: null, favourites: [], curated: false },
     ]);
 
   const ownedCounts = await all<{ collection_id: string; subjects: number; copies: number }>(
@@ -173,8 +175,34 @@ export async function getCabinet(ctx: Ctx): Promise<CabinetView> {
       cheapestCapsule: cheapest,
     },
     recent,
-    favourites,
+    display,
     shelves,
     close,
+  };
+}
+
+async function getCabinetDisplay(
+  ctx: Ctx,
+  recentCopies: Promise<InventoryRow[]>,
+): Promise<CabinetView["display"]> {
+  const [{ profile_presentation: selection }, latest, recentFavourites] = await Promise.all([
+    getPreferences(ctx),
+    recentCopies,
+    getInventory(ctx, { limit: 8, favourite: true, status: "owned" }),
+  ]);
+  const copies = new Map([...latest.slice(0, 1), ...recentFavourites].map((copy) => [copy.id, copy]));
+  const savedIds = [selection.featuredInstanceId, ...selection.favouriteInstanceIds].filter(
+    (id): id is string => Boolean(id && !copies.has(id)),
+  );
+  if (savedIds.length) {
+    for (const copy of await getInventory(ctx, { instanceIds: savedIds, status: "owned" })) {
+      copies.set(copy.id, copy);
+    }
+  }
+  const { featured, chosen, favourites } = resolveProfileCopies(selection, [...copies.values()]);
+  return {
+    featured,
+    favourites: favourites.filter((copy) => copy.id !== featured?.id),
+    curated: Boolean(chosen || favourites.length),
   };
 }
