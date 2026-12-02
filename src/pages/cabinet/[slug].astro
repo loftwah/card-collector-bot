@@ -22,6 +22,7 @@ const clean = publicCard(published);
 const variants = clean.editions.flatMap((edition) =>
   edition.variants.map((variant) => ({
     ...variant,
+    edition_id: edition.id,
     edition_name: edition.name,
     artwork_origin: edition.artwork_origin,
   })),
@@ -84,9 +85,9 @@ const cabinetHref = `/cabinet${cabinetQuery(readCabinetFilters(Astro.url.searchP
       ],
     })}
   />
-  <section class="container py-12 md:py-16">
+  <section class="container py-6 md:py-12">
     <nav
-      class="mb-8 font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-[var(--muted)]"
+      class="mb-4 font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-[var(--muted)]"
       aria-label="Breadcrumb"
     >
       <a href={cabinetHref}>Cabinet</a> <span aria-hidden="true">/</span> <span>{clean.name}</span>

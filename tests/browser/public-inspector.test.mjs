@@ -58,7 +58,7 @@ test(
       server.kill("SIGTERM");
       throw error;
     });
-    const browser = await chromium.launch();
+    const browser = await chromium.launch({ channel: process.env.FOILBURY_BROWSER_CHANNEL || undefined });
     try {
       const reviewPage = await browser.newPage();
       let finishReview;
@@ -132,9 +132,9 @@ test(
           waitUntil: "networkidle",
         });
         if (label === "zoom") await page.evaluate(() => { document.body.style.zoom = "2"; });
-        const initial = await page.locator(".card-face").boundingBox();
+        const initial = await page.locator(".card-inspector__stage").boundingBox();
         assert.ok(initial && Math.abs(initial.width / initial.height - 5 / 7) < 0.01);
-        await page.getByRole("button", { name: "Show back" }).click();
+        await page.getByRole("button", { name: "View back" }).click();
         await page.getByRole("button", { name: "Inspect in 3D" }).focus();
         await page.evaluate(() => {
           window.__inspectionFocusGap = false;
