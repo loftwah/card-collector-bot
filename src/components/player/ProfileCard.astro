@@ -19,9 +19,10 @@ interface Props {
     audience?: string | null;
   };
   eager?: boolean;
+  inspectHref?: string;
 }
 
-const { card, eager = false } = Astro.props;
+const { card, eager = false, inspectHref = `/play/card/${card.id}` } = Astro.props;
 const styleLabel = card.style_key ? (CARD_STYLE_LABEL[card.style_key] ?? card.style_key) : null;
 const facts = {
   id: card.id,
@@ -39,7 +40,7 @@ const facts = {
   provenance: styleLabel ? `${styleLabel} direction` : null,
   front: card.render_url,
   back: card.back_render_url ?? null,
-  href: `/play/card/${card.id}`,
+  href: inspectHref,
 };
 ---
 
@@ -71,7 +72,7 @@ const facts = {
       {card.variant_name}
     </p>
     <p class="profile-card__serial">{card.serial}</p>
-    <a class="btn btn-secondary btn-sm" href={`/play/card/${card.id}`}>
+    <a class="btn btn-secondary btn-sm" href={inspectHref}>
       Inspect
     </a>
   </div>

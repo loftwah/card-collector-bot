@@ -89,6 +89,7 @@ const INVENTORY_SELECT = `SELECT ci.id, ci.card_id, ci.variant_id, cd.name AS ca
   LEFT JOIN fb_variant_back_renders br ON br.variant_id = v.id AND br.tenant_id = v.tenant_id AND br.status = 'published'`;
 
 interface InventoryQuery {
+  instanceIds?: readonly string[];
   status?: string;
   search?: string;
   favourite?: boolean;
@@ -111,6 +112,10 @@ async function inventoryFilter(ctx: Ctx, options: InventoryQuery) {
   if (!user) throw new ApiError(401, "authentication_required", "Sign in to see your collection.");
   const where = ["ci.tenant_id = ?", "ci.user_id = ?", "ci.status IN ('owned','reserved')"];
   const params: unknown[] = [ctx.tenant.id, user.id];
+  if (options.instanceIds) {
+    where.push(options.instanceIds.length ? `ci.id IN (${options.instanceIds.map(() => "?").join(", ")})` : "0");
+    params.push(...options.instanceIds);
+  }
   if (options.status) {
     where.push("ci.status = ?");
     params.push(options.status);

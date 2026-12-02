@@ -8390,22 +8390,26 @@ html[data-motion="reduced"] .layered-card__effect {
 }
 
 .cabinet-hero {
-  display: grid;
-  gap: 1.5rem;
-  padding-bottom: 1.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  padding-bottom: 1rem;
   border-bottom: 1px solid var(--line);
 }
 
-.cabinet-hero__copy {
+.cabinet-overview {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.cabinet-overview__collection {
   min-width: 0;
 }
 
-.cabinet-hero__lede {
-  max-width: 42rem;
-  margin-top: 0.75rem;
-  color: var(--muted);
-  font-size: 0.95rem;
-  line-height: 1.6;
+.cabinet-page > section[id] {
+  scroll-margin-block-start: 5rem;
 }
 
 .cabinet-hero__actions {
@@ -8425,8 +8429,7 @@ html[data-motion="reduced"] .layered-card__effect {
     var(--panel);
 }
 
-.cabinet-balance__label,
-.cabinet-next__label {
+.cabinet-balance__label {
   color: var(--muted);
   font-family: var(--font-mono);
   font-size: 0.55rem;
@@ -8488,24 +8491,6 @@ html[data-motion="reduced"] .layered-card__effect {
   font-size: 1.9rem;
   font-weight: 650;
   letter-spacing: -0.04em;
-}
-
-.cabinet-next {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.6rem;
-  padding: 0.8rem 1rem;
-  border-left: 3px solid var(--signal);
-  background: var(--panel-2);
-  color: var(--muted);
-  font-size: 0.8rem;
-  line-height: 1.45;
-}
-
-.cabinet-next__label {
-  color: var(--signal);
-  flex: none;
 }
 
 .cabinet-section-head {
@@ -8636,7 +8621,7 @@ html[data-motion="reduced"] .layered-card__effect {
 
 .cabinet-pinned__rest {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.65rem;
 }
 
@@ -8824,7 +8809,7 @@ html[data-motion="reduced"] .layered-card__effect {
 }
 
 @media (min-width: 760px) {
-  .cabinet-hero {
+  .cabinet-overview {
     grid-template-columns: minmax(0, 1fr) 300px;
     align-items: start;
   }
@@ -8859,7 +8844,7 @@ html[data-motion="reduced"] .layered-card__effect {
   }
 
   .cabinet-pinned__rest {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .cabinet-recent__rail {
