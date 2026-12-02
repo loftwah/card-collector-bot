@@ -6019,6 +6019,10 @@ html[data-motion="reduced"] .layered-card__effect {
   max-width: min(100%, clamp(210px, 37vh, 330px));
 }
 
+.tour-hero__card .card-inspector__controls button {
+  min-height: 44px;
+}
+
 .tour-chapters {
   display: flex;
   flex-wrap: wrap;
@@ -6062,6 +6066,9 @@ html[data-motion="reduced"] .layered-card__effect {
   }
   .share-panel--collection .share-panel__preview img {
     max-width: 100%;
+  }
+  .tour-hero__card .card-inspector__stage {
+    max-width: min(100%, clamp(190px, 28vh, 235px));
   }
   .tour-step,
   .tour-hero__card {
