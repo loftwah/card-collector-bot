@@ -5986,39 +5986,74 @@ html[data-motion="reduced"] .layered-card__effect {
   width: auto;
 }
 
-.tour-step {
+.tour-hero {
   display: grid;
-  gap: 1.25rem;
-  grid-template-columns: 64px minmax(0, 1fr);
-  border-top: 1px solid var(--line);
-  padding: 1.5rem 0;
-  scroll-margin-top: 5rem;
+  align-items: center;
+  gap: clamp(1rem, 4vw, 4rem);
+  padding-block: clamp(1.5rem, 5vw, 4rem);
 }
 
-.tour-step > div:last-child,
+.tour-hero__intro {
+  min-width: 0;
+}
+
+.tour-hero__intro h1 {
+  font-size: clamp(2.85rem, 7.5vw, 6rem);
+  line-height: 0.96;
+}
+
+.tour-hero__card {
+  min-width: 0;
+  max-width: 38rem;
+  padding: clamp(0.8rem, 2vw, 1.5rem);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  scroll-margin-top: 6rem;
+}
+
+.tour-hero__card-heading {
+  margin-block-end: 0.85rem;
+}
+
+.tour-hero__card .card-inspector__stage {
+  max-width: min(100%, clamp(210px, 37vh, 330px));
+}
+
+.tour-hero__card .card-inspector__controls button {
+  min-height: 44px;
+}
+
+.tour-chapters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.tour-chapters a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.tour-step {
+  border-top: 1px solid var(--line);
+  padding: 1.5rem 0;
+  scroll-margin-top: 6rem;
+}
+
 .tour-step .grid > * {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.tour-step__index {
-  font-family: var(--font-display);
-  font-size: 2.2rem;
-  font-weight: 800;
-  line-height: 1;
-  color: var(--signal);
-}
-
-.tour-callout {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
-  padding: 0.85rem 1rem;
-}
-
-.signal-rule {
-  height: 4px;
-  background: linear-gradient(90deg, var(--signal) 0 38%, var(--lime) 38% 62%, var(--ink) 62% 100%);
+@media (min-width: 760px) {
+  .tour-hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr);
+  }
 }
 
 @media (max-width: 640px) {
@@ -6032,13 +6067,12 @@ html[data-motion="reduced"] .layered-card__effect {
   .share-panel--collection .share-panel__preview img {
     max-width: 100%;
   }
-  .tour-step {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.5rem;
-    scroll-margin-top: 11rem;
+  .tour-hero__card .card-inspector__stage {
+    max-width: min(100%, clamp(190px, 28vh, 235px));
   }
-  .tour-step__index {
-    font-size: 1.6rem;
+  .tour-step,
+  .tour-hero__card {
+    scroll-margin-top: 11rem;
   }
 }
 
