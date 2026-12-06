@@ -66,6 +66,7 @@ export default function PublicVariantViewer({
 }) {
   const [ready, setReady] = useState(false);
   const [selected, setSelected] = useState(() => publicPrintIndex(variants, initialPrintId));
+  const [showUnavailablePrint, setShowUnavailablePrint] = useState(unavailablePrint);
   const [share, setShare] = useState<{ id: string; copied: boolean } | null>(null);
   const [copying, setCopying] = useState(false);
   const copyInFlight = useRef(false);
@@ -79,6 +80,16 @@ export default function PublicVariantViewer({
   const printTitle = printTitleOf(variant);
   const fallbackBack = cardBackUrl ?? "/brand/card-back.webp";
   const shareHref = printPath && variant?.render_url ? publicPrintHref(printPath, variant.id) : null;
+
+  function selectPrint(index: number) {
+    const print = variants[index];
+    if (!print) return;
+    setSelected(index);
+    setShowUnavailablePrint(false);
+    const url = new URL(window.location.href);
+    url.searchParams.set("print", print.id);
+    window.history.replaceState(window.history.state, "", url);
+  }
 
   async function copyPrintLink() {
     if (!shareHref || !variant || copyInFlight.current) return;
@@ -124,17 +135,18 @@ export default function PublicVariantViewer({
         ) : null}
       </header>
       <div className="public-print__object min-w-0">
-        {unavailablePrint ? (
+        {showUnavailablePrint ? (
           <p className="mb-3 text-sm text-[var(--muted)]">This print is unavailable. Showing a published print.</p>
         ) : null}
         {variants.length > 1 ? (
           <label className="field mb-3">
-            <span>Print and finish</span>
+            <span id="public-print-selector-label">Print and finish</span>
             <select
+              aria-labelledby="public-print-selector-label"
               className="input min-h-11 w-full"
               value={selected}
               disabled={!ready}
-              onChange={(event) => setSelected(Number(event.target.value))}
+              onChange={(event) => selectPrint(Number(event.target.value))}
             >
               {variants.map((item, index) => {
                 const finish = displayFinish(item.name, item.material_key, item.effect_key);
