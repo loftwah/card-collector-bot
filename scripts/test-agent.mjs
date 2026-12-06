@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import path from "node:path";
+import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -78,21 +79,26 @@ try {
   const inventoryBefore = await call(player, "foilbury_inventory_list");
   const walletBefore = await call(player, "foilbury_wallet");
   const preview = await call(player, "foilbury_pool_preview", { slug: "cabinet-draw" });
-  if (walletBefore.balance < preview.price + 100) {
-    await apiJson(`/api/v1/admin/wallets/${playerWho.user.id}/adjust`, {
-      method: "POST",
-      token: agentToken("owner"),
-      body: { amount: 500, reason: "Local agent acceptance top-up" },
-      idempotencyKey: `agent-topup-${stamp}`,
-    });
-  }
+  assert.ok(walletBefore.balance >= preview.price, "run the agent replay in a funded local fixture cabinet");
   const idempotency = `mcp-draw-${stamp}`;
   const draw = await call(player, "foilbury_draw_execute", { pool: "cabinet-draw", expectedRevision: preview.revision, expectedDistribution: preview.distribution_fingerprint, idempotencyKey: idempotency });
   const replay = await call(player, "foilbury_draw_execute", { pool: "cabinet-draw", expectedRevision: preview.revision, expectedDistribution: preview.distribution_fingerprint, idempotencyKey: idempotency });
   const inventoryAfter = await call(player, "foilbury_inventory_list");
+  const walletAfter = await call(player, "foilbury_wallet");
+  assert.ok(replay.replayed);
+  assert.equal(replay.instance_id, draw.instance_id);
+  assert.equal(replay.draw_id, draw.draw_id);
+  assert.equal(inventoryAfter.items.length, inventoryBefore.items.length + 1);
+  const copy = inventoryAfter.items.find((item) => item.id === draw.instance_id);
+  assert.equal(copy?.card_id, draw.card_id);
+  assert.equal(copy?.variant_id, draw.variant_id);
+  assert.equal(walletAfter.balance, draw.current_balance ?? draw.balance_after);
+  const debits = walletAfter.ledger.filter((entry) => entry.reference_id === draw.draw_id && entry.amount === -draw.price);
+  assert.equal(debits.length, 1);
+  assert.equal(debits[0].balance_after, walletBefore.balance - draw.price);
   record("MCP player draw", "foilbury_draw_execute", `${draw.card_name} · ${draw.serial}`, { instanceId: draw.instance_id, balanceAfter: draw.balance_after, poolRevision: draw.pool_revision, probabilityBps: draw.probability_bps });
-  record("MCP draw retry", "foilbury_draw_execute (same key)", replay.replayed && replay.instance_id === draw.instance_id ? "same receipt" : "MISMATCH", { instanceId: replay.instance_id });
-  record("MCP shared state", "foilbury_inventory_list before/after", `${inventoryBefore.items.length} → ${inventoryAfter.items.length}`, { balanceBefore: walletBefore.balance, balanceAfter: draw.balance_after });
+  record("MCP draw retry", "foilbury_draw_execute (same key)", "same receipt", { instanceId: replay.instance_id });
+  record("MCP shared state", "foilbury_inventory_list before/after", `${inventoryBefore.items.length} → ${inventoryAfter.items.length}`, { balanceBefore: walletBefore.balance, balanceAfter: walletAfter.balance, drawDebit: debits[0].amount });
   await player.close();
 
   const cliStatus = JSON.parse(execFileSync(process.execPath, [path.join(root, "scripts/foilbury.mjs"), "status", "--json"], { cwd: root, encoding: "utf8" }));
