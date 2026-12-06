@@ -49,6 +49,10 @@ async function call(client, name, args = {}) {
 try {
   const owner = await mcpClient("owner");
   const tools = await owner.listTools();
+  const shareTool = tools.tools.find((tool) => tool.name === "foilbury_share_create");
+  assert.deepEqual(shareTool?.inputSchema.properties.kind.enum, [
+    "card", "collection", "achievement", "wishlist", "latest", "profile",
+  ]);
   record("MCP tool inventory", "mcp listTools", `${tools.tools.length} tools`, tools.tools.map((tool) => tool.name));
   const status = await call(owner, "foilbury_status");
   record("MCP status", "foilbury_status", status.configured ? "configured" : "not configured", { environment: status.environment, discord: status.discord, email: status.email, generation: status.generation });

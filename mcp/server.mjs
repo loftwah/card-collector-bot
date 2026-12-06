@@ -379,9 +379,9 @@ server.tool(
 
 server.tool(
   "foilbury_share_create",
-  "Create a preview-first, expiring share for a card, collection, badge, wishlist, latest pull or profile. The represented member's existing entitlement is rechecked.",
+  "Create a preview-first, expiring share for a card, collection, badge, wishlist, latest pull or profile. Supply targetId for a card, collection, badge or latest pull. The represented member's existing entitlement is rechecked.",
   {
-    kind: z.enum(["cabinet", "card", "collection", "achievement", "wishlist", "latest", "profile"]),
+    kind: z.enum(["card", "collection", "achievement", "wishlist", "latest", "profile"]),
     targetId: z.string().optional(),
     expiresInDays: z.number().int().min(1).max(30).optional(),
   },
