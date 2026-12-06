@@ -9,7 +9,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 
     <div class="notice mt-8">
       <p class="font-mono text-[0.62rem] uppercase tracking-[0.12em] text-[var(--brass)]">Local URL</p>
-      <p class="mt-2 font-mono text-sm">http://127.0.0.1:4321</p>
+      <p class="mt-2 font-mono text-sm">http://localhost:5173</p>
       <p class="mt-2 text-sm text-[var(--muted)]">This is the actual local server. It binds to loopback. Do not assume a port is running without checking <code>pnpm doctor</code> or <code>curl /api/v1/status</code>.</p>
     </div>
 
@@ -50,17 +50,17 @@ pnpm foilbury agents list</code></pre>
 
       <h2>4. REST examples</h2>
       <p>Use an agent bearer for headless calls, or a browser session cookie plus <code>x-foilbury-csrf</code>. Examples below assume <code>$FOILBURY_AGENT_TOKEN</code> contains the owner or player token.</p>
-      <pre><code>curl -s http://127.0.0.1:4321/api/v1/status | jq
+      <pre><code>curl -s http://localhost:5173/api/v1/status | jq
 
-curl -s http://127.0.0.1:4321/api/v1/pools/cabinet-draw | jq '.revision, .price, .entries[0:3]'
+curl -s http://localhost:5173/api/v1/pools/cabinet-draw | jq '.revision, .price, .entries[0:3]'
 
-curl -s -X POST http://127.0.0.1:4321/api/v1/rewards/claim \
+curl -s -X POST http://localhost:5173/api/v1/rewards/claim \
   -H "authorization: Bearer $FOILBURY_AGENT_TOKEN" \
   -H "content-type: application/json" \
   -H "idempotency-key: claim-demo-001" \
   -d '&#123;&#125;' | jq '.claim_id, .amount, .balance_after'
 
-curl -s -X POST http://127.0.0.1:4321/api/v1/draws \
+curl -s -X POST http://localhost:5173/api/v1/draws \
   -H "authorization: Bearer $FOILBURY_AGENT_TOKEN" \
   -H "content-type: application/json" \
   -H "idempotency-key: draw-demo-001" \
@@ -129,3 +129,13 @@ pnpm foilbury inventory --as player</code></pre>
     </section>
   </article>
 </BaseLayout>
+
+<style>
+  .prose pre {
+    white-space: pre-wrap;
+  }
+
+  .prose code {
+    overflow-wrap: anywhere;
+  }
+</style>

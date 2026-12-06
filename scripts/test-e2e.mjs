@@ -57,7 +57,7 @@ try {
   const login = await page.request.post(`${baseURL}/api/v1/dev/login`, { data: { email: "owner@foilbury.local" } });
   assert.equal(login.status(), 200);
   await page.goto(`${baseURL}/play`, { waitUntil: "networkidle" });
-  await page.getByText("Good to see you").waitFor();
+  await page.getByRole("heading", { name: "Your library", level: 1 }).waitFor();
   assert.ok((await page.locator("[data-foil-balance]").first().textContent())?.includes("Foil"));
   pass("Owner browser session", "loopback development sign-in; wallet visible in the shared header");
   await shot(page, "play-overview.png");
@@ -66,18 +66,6 @@ try {
   assert.deepEqual(browserInventory.items.map((item) => item.id).sort(), headlessInventory.items.map((item) => item.id).sort());
   assert.equal(browserInventory.items.length, headlessInventory.items.length);
   pass("Browser/headless owner parity", `${browserInventory.items.length} instance ids and wallet-backed collection matched`);
-
-  await apiJson("/api/v1/me/preferences", { method: "PATCH", token: agentToken("owner"), body: { sharingEnabled: true } });
-  const share = await apiJson("/api/v1/shares", { method: "POST", token: agentToken("owner"), body: { expiresInDays: 7 } });
-  await page.goto(share.url, { waitUntil: "networkidle" });
-  await page.getByText("shared a cabinet.", { exact: false }).waitFor();
-  const sharedCards = await page.locator(".card-grid article").count();
-  assert.ok(sharedCards > 0, "explicit share should show public renders");
-  await apiJson(`/api/v1/shares/${share.id}/revoke`, { method: "POST", token: agentToken("owner"), body: {} });
-  const revoked = await page.request.get(share.url);
-  assert.equal(revoked.status(), 404);
-  await apiJson("/api/v1/me/preferences", { method: "PATCH", token: agentToken("owner"), body: { sharingEnabled: false } });
-  pass("Explicit share + revoke", `${sharedCards} public renders shown; revoked link returns 404; no private source assets`);
 
   await page.goto(`${baseURL}/`, { waitUntil: "networkidle" });
   await page.keyboard.press("Tab");
@@ -106,45 +94,77 @@ try {
   pass("Private media authorisation", "owner can read the private source asset; player gets 404; public route does not expose it");
   await playerContext.close();
 
+  const opening = await apiJson("/api/v1/pools/cabinet-draw", { token: agentToken("owner") });
+  const beforeDraw = await apiJson("/api/v1/wallet", { token: agentToken("owner") });
+  assert.ok(beforeDraw.balance >= opening.price, "run the browser replay in a funded local fixture cabinet");
+  await page.goto(`${baseURL}/play/draw?pool=cabinet-draw`, { waitUntil: "networkidle" });
+  await page.getByRole("heading", { name: "Choose an opening", level: 1 }).waitFor();
+  const oddsTable = page.getByRole("region", { name: "Full odds table" });
+  await oddsTable.waitFor();
+  assert.ok((await oddsTable.locator("tbody tr").count()) > 0, "odds table should be populated");
+  await noOverflow(page, "draw room");
+  await shot(page, "draw-room.png");
+  const committed = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === "/api/v1/draws" && response.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: /^Open for/ }).first().click();
+  const response = await committed;
+  assert.ok(response.ok(), "the opening commits");
+  const receipt = await response.json();
+  const reveal = page.getByRole("button", { name: "Reveal card" });
+  await reveal.click();
+  const resultImage = page.locator(".draw-reveal__card img");
+  await resultImage.evaluate((image) => image.decode());
+  assert.match(await resultImage.getAttribute("alt"), / — /);
+  const inspect = page.getByRole("link", { name: "Inspect this copy" });
+  assert.equal(await inspect.getAttribute("href"), `/play/card/${receipt.instance_id}`);
+  const afterDraw = await apiJson("/api/v1/wallet", { token: agentToken("owner") });
+  const drawnInventory = await apiJson("/api/v1/inventory", { token: agentToken("owner") });
+  const drawnCopy = drawnInventory.items.find((item) => item.id === receipt.instance_id);
+  assert.equal(drawnInventory.items.length, headlessInventory.items.length + 1);
+  assert.equal(drawnCopy?.card_id, receipt.card_id);
+  assert.equal(drawnCopy?.variant_id, receipt.variant_id);
+  assert.equal(afterDraw.balance, receipt.current_balance ?? receipt.balance_after);
+  assert.ok(afterDraw.ledger.some((entry) =>
+    entry.reference_id === receipt.draw_id && entry.amount === -receipt.price
+  ), "the exact draw has a matching debit");
+  await shot(page, "draw-result.png");
+  pass("Draw journey", `skippable reveal; balance before draw ${beforeDraw.balance}`);
+
+  await apiJson("/api/v1/me/preferences", { method: "PATCH", token: agentToken("owner"), body: { sharingEnabled: true } });
+  const share = await apiJson("/api/v1/shares", {
+    method: "POST",
+    token: agentToken("owner"),
+    body: { kind: "card", targetId: receipt.instance_id, expiresInDays: 7 },
+  });
+  const guest = await browser.newContext();
+  try {
+    const guestPage = await guest.newPage();
+    await guestPage.goto(share.url, { waitUntil: "networkidle" });
+    const frontName = `${receipt.card_name} front`;
+    if (share.audience === "member") {
+      assert.equal(await guestPage.getByRole("img", { name: frontName, exact: true }).count(), 0);
+      await page.goto(share.url, { waitUntil: "networkidle" });
+    } else {
+      assert.equal(share.audience, "public");
+    }
+    const viewer = share.audience === "member" ? page : guestPage;
+    await viewer.getByRole("img", { name: frontName, exact: true }).evaluate((image) => image.decode());
+    assert.equal(await guestPage.locator('img[src^="/media/asset/"]').count(), 0);
+  } finally {
+    await apiJson(`/api/v1/shares/${share.id}/revoke`, { method: "POST", token: agentToken("owner"), body: {} });
+    assert.equal((await guest.request.get(share.url)).status(), 404);
+    await guest.close();
+    await apiJson("/api/v1/me/preferences", { method: "PATCH", token: agentToken("owner"), body: { sharingEnabled: false } });
+  }
+  pass("Explicit share + revoke", `selected card render follows ${share.audience} visibility; revoked link returns 404`);
+
   await page.goto(`${baseURL}/play/collection`, { waitUntil: "networkidle" });
-  await page.getByText("Your drawers").waitFor();
-  const loaded = await page.locator(".card-face img").first().evaluate((img) => ({ complete: img.complete, width: img.naturalWidth }));
+  await page.getByRole("heading", { name: "All copies", level: 1 }).waitFor();
+  const loaded = await page.locator(".inventory-card img").first().evaluate((img) => ({ complete: img.complete, width: img.naturalWidth }));
   assert.ok(loaded.complete && loaded.width > 0, "collection render did not load");
   pass("Player collection", `render image loaded at ${loaded.width}px source width`);
   await shot(page, "collection.png");
-
-  const me = await apiJson("/api/v1/me", { token: agentToken("owner") });
-  const ownerWallet = await apiJson("/api/v1/wallet", { token: agentToken("owner") });
-  if (ownerWallet.balance < 200) {
-    await apiJson(`/api/v1/admin/wallets/${me.user.id}/adjust`, {
-      method: "POST",
-      token: agentToken("owner"),
-      body: { amount: 500, reason: "Local end-to-end draw allowance" },
-      idempotencyKey: `e2e-topup-${Date.now()}`,
-    });
-    pass("Local acceptance top-up", "owner wallet topped up by an audited adjustment so the repeatable draw journey can run");
-  }
-  await page.goto(`${baseURL}/play/draw`, { waitUntil: "networkidle" });
-  await page.getByText("Know the odds.").waitFor();
-  assert.ok((await page.locator("tbody tr").count()) > 0, "odds table should be populated");
-  await noOverflow(page, "draw room");
-  await shot(page, "draw-room.png");
-  const beforeDraw = await page.getByText(/^✦ \d+$/).first().textContent();
-  await page.evaluate(() => {
-    const button = [...document.querySelectorAll("button")].find((item) => item.textContent?.includes("Draw for"));
-    button?.click();
-  });
-  await page.getByText("Draw receipt").waitFor({ timeout: 20000 });
-  await page.getByRole("button", { name: /Reveal card/ }).click();
-  const resultImage = page.locator("img.draw-result-image");
-  await resultImage.waitFor();
-  await page.waitForFunction(() => {
-    const image = document.querySelector("img.draw-result-image");
-    return image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0;
-  });
-  await page.getByRole("link", { name: /Inspect this instance/ }).waitFor();
-  await shot(page, "draw-result.png");
-  pass("Draw journey", `skippable reveal; balance before draw ${beforeDraw?.trim()}`);
 
   await page.goto(`${baseURL}/admin/catalogue`, { waitUntil: "networkidle" });
   await page.getByText("Definitions and editions.").waitFor();
@@ -174,32 +194,60 @@ try {
 
 
   const routes = [
-    ["/cabinet", "The Cabinet."],
-    ["/cabinet/loftwah", "Loftwah"],
+    ["/cabinet", "Cabinet"],
+    ["/cabinet?search=zzzz-fixture-no-such-card", "No matching cards"],
     ["/admin/pools", "Distribution rules."],
     ["/admin/sets", "Curated releases and completion."],
     ["/admin/taxonomy", "The owner's vocabulary."],
     ["/admin/topics", "Narrow the room, never the odds."],
     ["/admin/imports", "Provenance with a paper trail."],
     ["/play/rewards", "Earned, never bought."],
-    ["/play/trades", "Move a card without losing the plot."],
-    ["/play/preferences", "Make the cabinet yours."],
+    ["/play/trades", "Trades"],
+    ["/play/preferences", "Preferences"],
     ["/admin/economy", "One currency. One ledger."],
     ["/admin/agents", "Scoped, revocable authority."],
     ["/admin/design", "One identity, several finishes."],
     ["/admin/integrations", "Optional outside the core."],
     ["/admin/audit", "Who did what, and for whom."],
     ["/journal", "Notes from the cabinet."],
-    ["/journal/the-first-cabinet-is-open", "The first cabinet is open"],
     ["/admin/editorial", "Publishing, kept separate."],
     ["/docs/agent-guide", "Use the cabinet, not a second app."],
   ];
   for (const [route, heading] of routes) {
-    await page.goto(`${baseURL}${route}`, { waitUntil: "networkidle" });
-    await page.getByText(heading, { exact: false }).first().waitFor({ timeout: 15000 });
+    const response = await page.goto(`${baseURL}${route}`, { waitUntil: "networkidle" });
+    assert.equal(response.status(), 200, route);
+    await page.getByText(heading, { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 15000 });
     await noOverflow(page, route);
     pass(`Route ${route}`, "rendered with expected heading and no horizontal overflow");
   }
+  const narrowGuide = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await narrowGuide.goto(`${baseURL}/docs/agent-guide`, { waitUntil: "networkidle" });
+  await narrowGuide.getByRole("heading", { name: "Use the cabinet, not a second app." }).waitFor();
+  await noOverflow(narrowGuide, "agent guide at phone width");
+  assert.match(await narrowGuide.locator("pre code").allTextContents().then((blocks) => blocks.join("\n")), /curl -s http:\/\/localhost:5173\/api\/v1\/status/);
+  await narrowGuide.close();
+  pass("Agent guide at phone width", "commands wrap without changing the documented loopback address");
+
+  const journalContext = await browser.newContext();
+  const journal = await journalContext.newPage();
+  await journal.goto(`${baseURL}/journal`, { waitUntil: "networkidle" });
+  const entry = journal.locator('.journal-list a[href^="/journal/"]').first();
+  if (await entry.count()) {
+    const title = await entry.getByRole("heading").textContent();
+    await entry.click();
+    await journal.getByRole("heading", { name: title.trim(), level: 1 }).waitFor();
+    pass("Published journal entry", "followed the current journal entry link");
+  } else {
+    await journal.getByRole("heading", { name: "No notes yet." }).waitFor();
+    pass("Journal empty state", "fresh fixture has no published notes");
+  }
+  const missing = await journal.goto(`${baseURL}/journal/fixture-missing-entry`);
+  assert.equal(missing.status(), 404);
+  await journal.getByRole("link", { name: "Return to the journal" }).click();
+  await journal.getByRole("heading", { name: "Notes from the cabinet." }).waitFor();
+  await journalContext.close();
+  pass("Missing journal entry", "404 returns to the working public index");
+
   const openapi = await page.request.get(`${baseURL}/openapi.json`);
   assert.equal(openapi.status(), 200);
   assert.equal((await openapi.json()).info.title, "Foilbury");
@@ -233,7 +281,7 @@ try {
   const reducedPage = await reduced.newPage();
   await reducedPage.request.post(`${baseURL}/api/v1/dev/login`, { data: { email: "owner@foilbury.local" } });
   await reducedPage.goto(`${baseURL}/play/collection`, { waitUntil: "networkidle" });
-  const firstCard = reducedPage.locator(".card-face").first();
+  const firstCard = reducedPage.locator(".inventory-card").getByRole("link", { name: "Inspect" }).first();
   await firstCard.click();
   await reducedPage.waitForURL(/\/play\/card\//);
   const motion = await reducedPage.evaluate(() => {
