@@ -34,11 +34,11 @@ material edge, never text and never a fill on a large surface.
 
 | Token     | Light                                   | Dark      | Use                                  |
 | --------- | --------------------------------------- | --------- | ------------------------------------ |
-| Paper     | `#fafaf8`                               | `#0a0a0a` | page ground                          |
+| Paper     | `#ffffff`                               | `#0a0a0a` | page ground                          |
 | Panel     | `#ffffff`                               | `#111111` | raised panel                         |
 | Ink       | `#0a0a0a`                               | `#f5f5f2` | type, feature fields, primary button |
-| Graphite  | `#5b5b57`                               | `#a3a39e` | secondary type                       |
-| Rule      | `#e4e4df`                               | `#2a2a2a` | hairline structure                   |
+| Graphite  | `#5b5b5b`                               | `#a3a39e` | secondary type                       |
+| Rule      | `#e4e4e4`                               | `#2a2a2a` | hairline structure                   |
 | Foil blue | `#1f5eff`                               | `#8fb0ff` | the one signal edge                  |
 | Holo edge | `#8be9ff → #1f5eff → #b18cff → #e9ff8a` | same      | 2–4px edge only                      |
 | Success   | `#0b7a4b`                               | `#7ee2b8` | positive ledger state                |
