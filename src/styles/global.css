@@ -1722,8 +1722,27 @@ html[data-motion="reduced"] .layered-card__effect {
   max-width: min(100%, clamp(200px, 29vh, 340px));
 }
 
+.public-print__object .card-inspector__controls {
+  justify-content: center;
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
 .public-print__object .card-inspector__controls button {
   min-height: 44px;
+}
+
+@supports (backdrop-filter: blur(8px)) or (-webkit-backdrop-filter: blur(8px)) {
+  @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
+    .public-print__object .card-inspector__controls {
+      background: color-mix(in srgb, var(--panel) 88%, transparent);
+      -webkit-backdrop-filter: blur(8px);
+      backdrop-filter: blur(8px);
+    }
+  }
 }
 
 @media (min-width: 760px) {
