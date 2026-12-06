@@ -64,17 +64,17 @@
   /* Foil Standard: paper, ink and one electric foil edge. The page is quiet;
      panels and cards sit above it with a visible hairline. Collection art is
      the only source of saturated colour. */
-  --paper: #fafaf8;
-  --paper-2: #f2f2ef;
-  --paper-3: #e8e8e3;
+  --paper: #ffffff;
+  --paper-2: #f2f2f2;
+  --paper-3: #e8e8e8;
   --panel: #ffffff;
-  --panel-2: #f7f7f4;
-  --panel-3: #edede8;
+  --panel-2: #f7f7f7;
+  --panel-3: #ededed;
   --ink: #0a0a0a;
   --ink-2: #1c1c1c;
-  --muted: #5b5b57;
-  --line: #e4e4df;
-  --line-strong: #a3a39d;
+  --muted: #5b5b5b;
+  --line: #e4e4e4;
+  --line-strong: #949494;
   --brass: #1f5eff;
   --brass-bright: #003ecc;
   --green: #0b7a4b;
@@ -100,10 +100,10 @@
   --holo: linear-gradient(115deg, #8be9ff 0%, #1f5eff 38%, #b18cff 68%, #e9ff8a 100%);
   --shadow: 0 1px 0 rgba(10, 10, 10, 0.04), 0 20px 50px -32px rgba(10, 10, 10, 0.28);
   --shadow-raised: 0 1px 0 rgba(10, 10, 10, 0.05), 0 30px 70px -40px rgba(10, 10, 10, 0.35);
-  --header: rgba(250, 250, 248, 0.86);
+  --header: rgba(255, 255, 255, 0.86);
   --nav-active-bg: #0a0a0a;
   --nav-active-hover: #232323;
-  --nav-active-fg: #fafaf8;
+  --nav-active-fg: #ffffff;
   --card-object: #0a0a0a;
 }
 
