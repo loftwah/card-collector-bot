@@ -727,7 +727,6 @@ select.select option {
   top: 0;
   z-index: 20;
   background: var(--header);
-  border-bottom: 1px solid var(--line);
   backdrop-filter: blur(14px);
 }
 
@@ -771,7 +770,6 @@ select.select option {
 }
 
 .site-footer {
-  border-top: 1px solid var(--line);
   margin-top: 6rem;
 }
 
@@ -1258,7 +1256,6 @@ a:hover > .card-face,
   container-type: inline-size;
   display: flex;
   align-items: stretch;
-  border-top: 1px solid var(--line);
 }
 
 .cabinet-nav {
@@ -3010,7 +3007,6 @@ html[data-motion="reduced"] .layered-card__effect {
   gap: 1.25rem;
   overflow: hidden;
   padding-bottom: 1.5rem;
-  border-bottom: 1px solid var(--line);
 }
 
 .profile-hero::after {
@@ -3357,7 +3353,6 @@ html[data-motion="reduced"] .layered-card__effect {
 
 .profile-section {
   padding-block: 1.75rem;
-  border-bottom: 1px solid var(--line);
 }
 
 .profile-section__head {
@@ -4931,7 +4926,6 @@ html[data-motion="reduced"] .layered-card__effect {
   display: grid;
   gap: 1.25rem;
   padding-bottom: 1.5rem;
-  border-bottom: 1px solid var(--line);
 }
 
 @media (min-width: 820px) {
@@ -5191,7 +5185,6 @@ html[data-motion="reduced"] .layered-card__effect {
 
 .collection-album__section {
   padding-block: 1.5rem;
-  border-bottom: 1px solid var(--line);
   scroll-margin-top: 9rem;
 }
 
@@ -7600,7 +7593,6 @@ html[data-motion="reduced"] .layered-card__effect {
   justify-content: space-between;
   gap: 0.4rem 1rem;
   padding-block: 0.7rem;
-  border-bottom: 1px solid var(--line);
   font-size: 0.875rem;
 }
 
@@ -7654,7 +7646,6 @@ html[data-motion="reduced"] .layered-card__effect {
 }
 
 .home-worlds {
-  border-bottom: 1px solid var(--line);
   background: var(--paper);
 }
 
@@ -7725,7 +7716,6 @@ html[data-motion="reduced"] .layered-card__effect {
 .home-steps {
   margin: 0;
   padding: 0;
-  border-top: 1px solid #2a2a2a;
   list-style: none;
 }
 
@@ -7734,7 +7724,6 @@ html[data-motion="reduced"] .layered-card__effect {
   grid-template-columns: 3rem minmax(0, 1fr);
   gap: 1rem;
   padding: 1.5rem 0;
-  border-bottom: 1px solid #2a2a2a;
 }
 
 .home-step__number {
@@ -7760,7 +7749,6 @@ html[data-motion="reduced"] .layered-card__effect {
 }
 
 .home-shelf {
-  border-bottom: 1px solid var(--line);
   background: var(--paper);
 }
 
@@ -7798,9 +7786,7 @@ html[data-motion="reduced"] .layered-card__effect {
   color: var(--ink);
 }
 
-.home-shelf__list {
-  border-top: 1px solid var(--line-strong);
-}
+
 
 .home-shelf__row {
   display: grid;
@@ -7808,7 +7794,6 @@ html[data-motion="reduced"] .layered-card__effect {
   align-items: center;
   gap: 1rem;
   padding: 1rem 0;
-  border-bottom: 1px solid var(--line);
   text-decoration: none;
   transition: background 180ms ease;
 }
@@ -7899,7 +7884,6 @@ html[data-motion="reduced"] .layered-card__effect {
 }
 
 .home-album {
-  border-bottom: 1px solid var(--line);
   background: var(--paper-2);
 }
 
@@ -7932,15 +7916,12 @@ html[data-motion="reduced"] .layered-card__effect {
   margin-top: 1.75rem;
 }
 
-.home-features {
-  border-top: 1px solid var(--line-strong);
-}
+
 
 .home-feature {
   display: grid;
   gap: 0.25rem;
   padding: 1.25rem 0;
-  border-bottom: 1px solid var(--line);
 }
 
 .home-feature h3 {
@@ -8485,7 +8466,6 @@ html[data-motion="reduced"] .layered-card__effect {
   justify-content: space-between;
   gap: 0.75rem 1.5rem;
   padding-bottom: 1rem;
-  border-bottom: 1px solid var(--line);
 }
 
 .cabinet-overview {
