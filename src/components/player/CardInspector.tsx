@@ -10,6 +10,7 @@ interface Props {
   inspectionInstanceId?: string;
   frontUrl: string | null;
   backUrl: string | null;
+  backNote?: string;
   name: string;
   subtitle?: string | null;
   finish: string;
@@ -32,6 +33,7 @@ interface Props {
 export default function CardInspector({
   frontUrl,
   backUrl,
+  backNote,
   name,
   subtitle,
   finish,
@@ -354,12 +356,17 @@ export default function CardInspector({
           ) : null}
         </div>
       ) : null}
-      <p className="sr-only" aria-live="polite">
-        {flipped ? "Showing card back" : "Showing card front"}.
-        {canTilt
-          ? ` Tilt ${Math.round(tilt.y)} degrees horizontally, ${Math.round(tilt.x)} degrees vertically.`
-          : ""}
-      </p>
+      <div aria-live="polite">
+        <span className="sr-only">
+          {flipped ? "Showing card back" : "Showing card front"}.
+          {canTilt
+            ? ` Tilt ${Math.round(tilt.y)} degrees horizontally, ${Math.round(tilt.x)} degrees vertically.`
+            : ""}
+        </span>
+        {flipped && backNote ? (
+          <p className="mt-3 text-base leading-relaxed text-[var(--ink)]">{backNote}</p>
+        ) : null}
+      </div>
     </div>
   );
 }
