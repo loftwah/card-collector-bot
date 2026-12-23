@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
+import { effect, permission } from "./route-permissions.mjs";
 
 const ROOT = process.cwd();
 const ROUTER = path.join(ROOT, "src/server/api/router.ts");
@@ -47,9 +48,6 @@ const GUARD_NAMES = new Set([
 ]);
 
 const AUTH_ONLY = new Set(["requireUser", "playerWrite", "assertCsrf"]);
-const WRITE_PREFIX =
-  /^(accept|adjust|adopt|archive|assign|backfill|bulk|cancel|claim|commit|complete|create|decline|delete|execute|expire|fail|join|link|merge|process|publish|record|recycleCommit|replace|retire|revoke|review|send|set|submit|toggle|update|upload)/;
-
 function unparen(node) {
   while (node && ts.isParenthesizedExpression(node)) node = node.expression;
   return node;
@@ -271,6 +269,9 @@ function functionName(node) {
 }
 
 function collectCalls(node, source, calls = []) {
+  // Nested dispatch branches own their own checks. A sibling method's
+  // guard must never become a requirement for this handler.
+  if (ts.isIfStatement(node) && /segments\[|segments\.length|\bmethod\b/.test(node.expression.getText(source))) return calls;
   if (ts.isCallExpression(node)) {
     const name = functionName(node);
     if (name) {
@@ -618,7 +619,7 @@ function pathFromNode(node, source) {
       // A conditional that appends `?query=...` is not a path segment. A
       // dynamic value inside a segment (`album-pool-${stamp}`) collapses to
       // one wildcard segment.
-      if (!inQuery && !expression.includes("?")) value += ":param";
+      if (!inQuery && !expression.includes("?") && !(expression === "BASE_URL" && !value)) value += ":param";
       value += span.literal.text;
     }
     return value.startsWith("/api/") && !/\s/.test(value) ? value : null;
@@ -784,6 +785,41 @@ function normalizedInventory(inventory) {
   };
 }
 
+export function toolBindings(inventory, text = fs.readFileSync(path.join(ROOT, "mcp/server.mjs"), "utf8")) {
+  const source = ts.createSourceFile("server.mjs", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  const routes = [...inventory.routes, ...inventory.direct];
+  const bindings = new Map();
+  function visit(node) {
+    if (ts.isCallExpression(node) && node.expression.getText(source) === "server.tool") {
+      const name = stringValue(node.arguments[0]);
+      const calls = extractApiCalls(node.getText(source), false);
+      if (!name || bindings.has(name) || calls.length !== 1)
+        throw new Error("Review MCP registration " + node.arguments[0]?.getText(source));
+      const { path, method } = calls[0];
+      let paths = [path];
+      // This tool selects one exact action from its schema. Do not treat
+      // the final parameter as a wildcard over unrelated POST operations.
+      if (name === "foilbury_npc_lifecycle") {
+        const actions = node.arguments[2].properties.find(p => p.name?.getText(source) === "action");
+        const array = actions?.initializer?.arguments?.[0];
+        if (!array || !ts.isArrayLiteralExpression(array) || !array.elements.length ||
+            !node.getText(source).includes("/${args.action}`") || !path.endsWith("/:param"))
+          throw new Error("Review NPC actions");
+        paths = array.elements.map(action => path.replace(/:param$/, stringValue(action)));
+      }
+      bindings.set(name, paths.map(endpoint => {
+        const matches = routes.filter(route => route.path === endpoint && route.method === (method ?? "GET"));
+        if (matches.length !== 1) throw new Error("Review MCP endpoint " + name + " " + endpoint);
+        return matches[0];
+      }));
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  if (!bindings.size || source.parseDiagnostics.length) throw new Error("Cannot read MCP tool registrations");
+  return bindings;
+}
+
 function renderMarkdown(inventory) {
   const lines = [];
   lines.push("# HTTP API route inventory", "");
@@ -805,30 +841,38 @@ function renderMarkdown(inventory) {
     "The `/api/v1/admin/art/*` branches delegate to `src/server/api/art-lab-routes.ts`. That module enforces the live Art Lab role, category and collection scope, CSRF, job claim state and audit events on every request; the table below records the delegation rather than expanding the module's checks.",
     "",
   );
-  lines.push("## Dispatcher routes", "");
   lines.push(
-    "| # | Method | Path | Guards | Agent scopes | Request schema | Side effects | Line |",
+    "## How to read permissions", "",
+    "Start with the current Bot and represented member. A credential must still be active, unexpired and in scope. The named scopes apply to agents. They grant no role and do not replace resource ownership, invitation or collection checks. A human step-up means strong authentication within 30 minutes for the human path. A human-only operation stays unavailable through MCP even when a tool describes it.", "",
+    "Editorial agents represent an owner or editor. Economy agents represent an owner or economy administrator. Operations agents represent one of those three roles. Human administrators need the relevant capability. NPC management needs npc.manage or Super Admin. Collection and Studio checks include delegated global collection scope. Art access also depends on category, assignment and job ownership. Brand approval and publication need a human Super Admin with linked Access outside local development.", "",
+    "See [roles and capabilities](ROLES_AND_PERMISSIONS.md) for the human paths. The guard list describes router calls. The permission column includes service checks. Call names link the policy to the code.", "",
+    "Some operations require more than a name check. The current operator scope `ops:read` includes commands for expiring trades and processing the local outbox. Treat that scope as write-capable for operators. A player with the scope still lacks the operator role.", "",
+    "For account security, GET overview reads the member account. POST email/request needs strong proof within 30 minutes. Authenticator enrolment starts with the member and confirmation uses a code. Verification, removal and recovery code renewal need the authenticator code. Recovery consumes one unused code. Session revocation and passkey deletion are scoped to the account, and revoking other sessions also needs the current session.", "",
+    "Effects describe the requested operation. A command can change state. A read, preview or receipt lookup can record request metadata such as the last time a grant was used.", "",
+    "## Dispatcher routes", "",
   );
-  lines.push("|---:|---|---|---|---|---|---|---:|");
+  lines.push(
+    "| # | Method | Path | Guards | Permission | Effect | Request schema | Service calls | Line |",
+  );
+  lines.push("|---:|---|---|---|---|---|---|---|---:|");
   inventory.routes.forEach((route, index) => {
-    const writes = route.calls.filter((name) => WRITE_PREFIX.test(name));
-    const reads = route.calls.filter((name) => !writes.includes(name)).slice(0, 5);
-    const effects = [
-      writes.length ? `writes: ${writes.join(", ")}` : "",
-      reads.length ? `reads: ${reads.join(", ")}` : "",
-    ]
-      .filter(Boolean)
-      .join("; ");
+    const effects = route.calls.join(", ");
     lines.push(
       `| ${index + 1} | ${route.method} | \`${route.path}\` | ${route.guards.join(", ") || "—"} | ${
-        route.scopes.join(", ") || "—"
-      } | ${route.schema ? `\`${route.schema.replaceAll("|", "\\|")}\`` : "—"} | ${
+        permission(route)
+      } | ${effect(route)} | ${route.schema ? `\`${route.schema.replaceAll("|", "\\|")}\`` : "—"} | ${
         effects || "—"
       } | ${route.line} |`,
     );
   });
-  lines.push("", "## Direct Astro routes", "", "| Method | Path |", "|---|---|");
-  for (const route of inventory.direct) lines.push(`| ${route.method} | \`${route.path}\` |`);
+  lines.push("", "## Direct Astro routes", "", "| Method | Path | Permission |", "|---|---|---|");
+  for (const route of inventory.direct) lines.push(`| ${route.method} | \`${route.path}\` | ${permission(route)} |`);
+  lines.push("", "## MCP tools", "", "| Tool | Method | Path | Permission |", "|---|---|---|---|");
+  for (const [tool, routes] of toolBindings(inventory)) {
+    for (const route of routes) {
+      lines.push(`| \`${tool}\` | ${route.method} | \`${route.path}\` | ${permission(route)} |`);
+    }
+  }
   lines.push("", "## Precedence check", "");
   if (inventory.shadowed.length) {
     for (const finding of inventory.shadowed) lines.push(`- **FAIL** ${finding}`);
@@ -862,9 +906,10 @@ function renderMarkdown(inventory) {
 const inventory = build();
 const write = process.argv.includes("--write");
 if (write) {
+  const markdown = renderMarkdown(inventory);
   fs.mkdirSync(path.dirname(OUTPUT_JSON), { recursive: true });
   fs.writeFileSync(OUTPUT_JSON, `${JSON.stringify(normalizedInventory(inventory), null, 2)}\n`);
-  fs.writeFileSync(OUTPUT_MD, renderMarkdown(inventory));
+  fs.writeFileSync(OUTPUT_MD, markdown);
   console.log(
     `Wrote ${path.relative(ROOT, OUTPUT_JSON)} (${inventory.route_count} routes) and ${path.relative(ROOT, OUTPUT_MD)}.`,
   );

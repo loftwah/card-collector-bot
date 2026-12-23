@@ -6,6 +6,8 @@ routes match one segment and the receipt/detail routes have their own exact
 patterns. The peer directory and administrative member list are separate
 handlers.
 
+For current counts and permission checks, see the [generated route and tool guide](API_ROUTE_INVENTORY.md). The figures below refer to the #16 audit.
+
 ## Route inventory
 
 `pnpm api:inventory` reads `src/server/api/router.ts` and the direct Astro
@@ -16,7 +18,7 @@ routes under `src/pages/api`, then writes:
 - `docs/api-route-inventory.json` — the machine-readable inventory used by the
   contract test.
 
-The current inventory contains **168 dispatcher routes** and **21 direct Astro
+The audit recorded **168 dispatcher routes** and **21 direct Astro
 routes**, with **no duplicate or shadowed branch**. The extractor expands
 literal alternatives such as `accept|decline|cancel` and `ops|admin` so a later
 route cannot disappear behind a prefix. `tests/scripts/api-route-inventory.test.mjs`

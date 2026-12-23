@@ -3,6 +3,7 @@ import { bootstrap, ctxFor, fixturePool, makeInstance, runtime } from "./helpers
 import { routeApi } from "../../src/server/api/router";
 import { ApiError, type Ctx } from "../../src/server/context";
 import { createTrade } from "../../src/server/modules/trades";
+import { ALL_SCOPES } from "../../src/server/modules/identity";
 import { nowIso } from "../../src/server/db";
 
 function request(path: string, method = "GET", body?: unknown): Request {
@@ -285,6 +286,49 @@ describe("exact API dispatch and least-privilege player scopes", () => {
     expect(removed.response.status).toBe(200);
     const empty = await sendJson(player, "/api/v1/wishlist", "GET");
     expect((empty.json.items as unknown[]).length).toBe(0);
+  });
+
+  it("keeps the player's sharing, inventory and rewards unchanged under each read scope", async () => {
+    const owner = await ctxFor("cabinet", "owner@foilbury.local");
+    const player = await ctxFor("cabinet", "player@foilbury.local");
+    const fixture = await fixturePool(owner);
+    const id = await makeInstance(player, player.user!.id, fixture, "SCOPED-COPY");
+    const profile = agentFor(player, ["profile:write"]);
+    const consent = await sendJson(profile, "/api/v1/me/preferences", "PATCH", { sharingEnabled: true });
+    expect(consent.response.status).toBe(200);
+    const link = await sendJson(profile, "/api/v1/shares", "POST", { kind: "profile" });
+    expect(link.response.status).toBe(200);
+    const revoke = `/api/v1/shares/${link.json.id}/revoke`;
+    const lock = `/api/v1/instances/${id}/lock`;
+    const rows = async () => {
+      const tables = [
+        "player_preferences", "share_links", "card_instances", "wishlists",
+        "wallets", "ledger_entries", "achievement_progress", "achievement_unlocks",
+        "audit_events", "idempotency_keys", "domain_events",
+      ];
+      const batch = await runtime.DB.batch(tables.map(name => runtime.DB.prepare("SELECT * FROM fb_" + name)));
+      return batch.map(entry => entry.results);
+    };
+    const before = await rows();
+    for (const scope of [null, ...ALL_SCOPES.filter(s => s.endsWith(":read")), "settings:write"]) {
+      const reader = agentFor(player, scope ? [scope] : []);
+      for (const [path, method, body] of [
+        ["/api/v1/me/preferences", "PATCH", { sharingEnabled: false }],
+        ["/api/v1/shares", "POST", { kind: "profile" }],
+        [revoke, "POST", {}],
+        [lock, "POST", { locked: true }],
+        ["/api/v1/wishlist", "POST", { cardId: fixture.cardId, wanted: true }],
+        ["/api/v1/rewards/claim", "POST", {}],
+        ["/api/v1/achievements/evaluate", "POST", {}],
+      ] as const) {
+        const result = await sendJson(reader, path, method, body);
+        expect(result.response.status, `${scope} ${path}`).toBe(403);
+      }
+      expect(await rows()).toEqual(before);
+    }
+    expect((await sendJson(profile, revoke, "POST", {})).response.status).toBe(200);
+    const writer = agentFor(player, ["inventory:write"]);
+    expect((await sendJson(writer, lock, "POST", { locked: true })).response.status).toBe(200);
   });
 
   it("allows the minimum explicit scope for each write", async () => {

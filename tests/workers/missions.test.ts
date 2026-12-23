@@ -133,6 +133,7 @@ describe("daily missions", () => {
     const player={...base,sessionId:'world-session'};
     const count=async()=>Number((await runtime.DB.prepare("SELECT COUNT(*) AS n FROM fb_domain_events WHERE user_id=? AND event_type='collection.explored'").bind(base.user!.id).first<{n:number}>())?.n);
     expect((await send(player,"/api/v1/collections/col_test_public")).status).toBe(200);
+    expect((await send(player, "/api/v1/collections/col_test_public", "HEAD")).status).toBe(404);
     expect(await count()).toBe(0);
     await runtime.DB.prepare("UPDATE fb_collections SET view_audience='private' WHERE id='col_test_public'").run();
     await expect(recordWorldExploration(player,'col_test_public')).rejects.toMatchObject({status:404});

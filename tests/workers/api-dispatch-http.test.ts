@@ -185,6 +185,33 @@ describe("HTTP API dispatch boundaries", () => {
       ),
     ).toBe(false);
   });
+  it("rechecks the represented role and active membership when an editorial grant returns", async () => {
+    const owner = await ctxFor("cabinet", "owner@foilbury.local");
+    const grant = await createAgentGrant(owner, {
+      agentName: "catalogue-reader",
+      representedUserId: owner.user!.id,
+      scopes: ["content:read"],
+      expiresInDays: 1,
+    });
+    const read = async () => {
+      const path = "admin/sets";
+      const request = new Request("http://localhost:5173/api/v1/" + path, {
+        headers: { authorization: "Bearer " + grant.token },
+      });
+      const response = await ALL({ request, params: { path } } as unknown as APIContext);
+      return response.status;
+    };
+    expect(await read()).toBe(200);
+    const change = (role: string, status: string) =>
+      runtime.DB.prepare(
+        "UPDATE fb_memberships SET role = ?, status = ? WHERE tenant_id = ? AND user_id = ?",
+      ).bind(role, status, owner.tenant.id, owner.user!.id).run();
+    await change("player", "active");
+    expect(await read()).toBe(403);
+    await change("player", "revoked");
+    expect(await read()).toBe(401);
+  });
+
   it("enforces the directory scope for agent HTTP requests", async () => {
     const owner = await ctxFor("cabinet", "owner@foilbury.local");
     const player = await ctxFor("cabinet", "player@foilbury.local");

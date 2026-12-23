@@ -92,6 +92,8 @@ Errors are `{ "error": { "code", "message", "details" }, "request_id" }`. A stal
 
 ## MCP
 
+Check the [tool permissions](API_ROUTE_INVENTORY.md#mcp-tools) before choosing a grant. For example, reading inventory needs `inventory:read`. Creating a share needs `profile:write`. Only a signed-in human owner can create or revoke grants for that Bot. A tool listing does not establish permission.
+
 ```sh
 FOILBURY_AGENT=owner pnpm mcp
 ```

@@ -1474,13 +1474,9 @@
       "method": "GET",
       "path": "/api/v1/npcs/:param",
       "guards": [
-        "requireNpcRead",
-        "requireNpcManager",
-        "requireScope"
+        "requireNpcRead"
       ],
-      "auth_only": [
-        "playerWrite"
-      ],
+      "auth_only": [],
       "scopes": [],
       "roles": [],
       "schema": null,
@@ -1493,13 +1489,9 @@
       "method": "PATCH",
       "path": "/api/v1/npcs/:param",
       "guards": [
-        "requireNpcRead",
-        "requireNpcManager",
-        "requireScope"
+        "requireNpcManager"
       ],
-      "auth_only": [
-        "playerWrite"
-      ],
+      "auth_only": [],
       "scopes": [],
       "roles": [],
       "schema": "{ name?:string, bio?:string, avatarUrl?:string, presetKey?:string, goalCollectionId?:idSchema, poolSlug?:string, scheduleEnabled?:boolean, intervalMinutes?:number }",
@@ -1516,14 +1508,8 @@
     {
       "method": "GET",
       "path": "/api/v1/npcs/:param/actions",
-      "guards": [
-        "requireNpcRead",
-        "requireNpcManager",
-        "requireScope"
-      ],
-      "auth_only": [
-        "playerWrite"
-      ],
+      "guards": [],
+      "auth_only": [],
       "scopes": [],
       "roles": [],
       "schema": null,
@@ -1535,14 +1521,8 @@
     {
       "method": "GET",
       "path": "/api/v1/npcs/:param/compare",
-      "guards": [
-        "requireNpcRead",
-        "requireNpcManager",
-        "requireScope"
-      ],
-      "auth_only": [
-        "playerWrite"
-      ],
+      "guards": [],
+      "auth_only": [],
       "scopes": [],
       "roles": [],
       "schema": null,
@@ -1555,13 +1535,9 @@
       "method": "GET",
       "path": "/api/v1/npcs/:param/trade-offers",
       "guards": [
-        "requireNpcRead",
-        "requireNpcManager",
-        "requireScope"
+        "requireNpcRead"
       ],
-      "auth_only": [
-        "playerWrite"
-      ],
+      "auth_only": [],
       "scopes": [],
       "roles": [],
       "schema": null,
@@ -1574,8 +1550,6 @@
       "method": "POST",
       "path": "/api/v1/npcs/:param/trade-preview",
       "guards": [
-        "requireNpcRead",
-        "requireNpcManager",
         "requireScope"
       ],
       "auth_only": [
@@ -1597,8 +1571,6 @@
       "method": "POST",
       "path": "/api/v1/npcs/:param/trades",
       "guards": [
-        "requireNpcRead",
-        "requireNpcManager",
         "requireScope"
       ],
       "auth_only": [
@@ -1621,14 +1593,8 @@
     {
       "method": "POST",
       "path": "/api/v1/npcs/:param/preview",
-      "guards": [
-        "requireNpcRead",
-        "requireNpcManager",
-        "requireScope"
-      ],
-      "auth_only": [
-        "playerWrite"
-      ],
+      "guards": [],
+      "auth_only": [],
       "scopes": [],
       "roles": [],
       "schema": null,
@@ -1640,14 +1606,8 @@
     {
       "method": "POST",
       "path": "/api/v1/npcs/:param/play",
-      "guards": [
-        "requireNpcRead",
-        "requireNpcManager",
-        "requireScope"
-      ],
-      "auth_only": [
-        "playerWrite"
-      ],
+      "guards": [],
+      "auth_only": [],
       "scopes": [],
       "roles": [],
       "schema": "{ idempotencyKey?:string } (optional)",
@@ -1662,14 +1622,8 @@
     {
       "method": "POST",
       "path": "/api/v1/npcs/:param/run",
-      "guards": [
-        "requireNpcRead",
-        "requireNpcManager",
-        "requireScope"
-      ],
-      "auth_only": [
-        "playerWrite"
-      ],
+      "guards": [],
+      "auth_only": [],
       "scopes": [],
       "roles": [],
       "schema": "{ count:number }",
@@ -1685,14 +1639,8 @@
     {
       "method": "POST",
       "path": "/api/v1/npcs/:param/pause",
-      "guards": [
-        "requireNpcRead",
-        "requireNpcManager",
-        "requireScope"
-      ],
-      "auth_only": [
-        "playerWrite"
-      ],
+      "guards": [],
+      "auth_only": [],
       "scopes": [],
       "roles": [],
       "schema": null,
@@ -1704,14 +1652,8 @@
     {
       "method": "POST",
       "path": "/api/v1/npcs/:param/resume",
-      "guards": [
-        "requireNpcRead",
-        "requireNpcManager",
-        "requireScope"
-      ],
-      "auth_only": [
-        "playerWrite"
-      ],
+      "guards": [],
+      "auth_only": [],
       "scopes": [],
       "roles": [],
       "schema": null,
@@ -1723,14 +1665,8 @@
     {
       "method": "POST",
       "path": "/api/v1/npcs/:param/retire",
-      "guards": [
-        "requireNpcRead",
-        "requireNpcManager",
-        "requireScope"
-      ],
-      "auth_only": [
-        "playerWrite"
-      ],
+      "guards": [],
+      "auth_only": [],
       "scopes": [],
       "roles": [],
       "schema": null,
@@ -1923,9 +1859,7 @@
       "method": "GET",
       "path": "/api/v1/admin/cards/:param/prints",
       "guards": [
-        "ensureContentRead",
-        "ensureContentWrite",
-        "ensureStepUp"
+        "ensureContentRead"
       ],
       "auth_only": [],
       "scopes": [],
@@ -1941,7 +1875,6 @@
       "method": "POST",
       "path": "/api/v1/admin/cards/:param/prints",
       "guards": [
-        "ensureContentRead",
         "ensureContentWrite",
         "ensureStepUp"
       ],
@@ -1980,9 +1913,7 @@
       "method": "GET",
       "path": "/api/v1/admin/prints/:param",
       "guards": [
-        "ensureContentRead",
-        "ensureContentWrite",
-        "ensureStepUp"
+        "ensureContentRead"
       ],
       "auth_only": [],
       "scopes": [],
@@ -1998,7 +1929,6 @@
       "method": "PATCH",
       "path": "/api/v1/admin/prints/:param",
       "guards": [
-        "ensureContentRead",
         "ensureContentWrite",
         "ensureStepUp"
       ],
