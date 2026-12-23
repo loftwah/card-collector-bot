@@ -167,7 +167,7 @@ function drawLabel(state: DrawStudioState): string {
     case "submitting":
       return "Drawing…";
     case "unknown":
-      return "Confirming opening…";
+      return phase.operation.status === "committed" ? "Receipt unavailable" : "Opening unconfirmed";
     case "reconciling":
       return "Checking receipt…";
     case "committed":
@@ -970,6 +970,9 @@ export default function DrawStudio({
     }
     if (state.phase.status === "unknown" || state.phase.status === "reconciling") {
       statusRef.current?.focus({ preventScroll: true });
+      if (state.phase.status === "unknown") {
+        statusRef.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+      }
     }
   }, [state.phase.status]);
 
@@ -1104,6 +1107,64 @@ export default function DrawStudio({
   return (
     <div className="draw-studio">
       {receiptPanel ? <div className="draw-studio__receipt">{receiptPanel}</div> : null}
+
+      {state.phase.status === "unknown" ? (
+        <div className="error-box mb-5" role="alert" tabIndex={-1} ref={statusRef}>
+          <p className="font-semibold">
+            {state.phase.reason === "signed_out"
+              ? "Sign in again to confirm this opening."
+              : state.phase.operation.status === "committed"
+                ? "We couldn’t load your receipt."
+                : state.phase.reason === "conflict"
+                  ? "This saved request needs support."
+                  : "Your opening is not confirmed yet."}
+          </p>
+          <p className="mt-1">{state.phase.message}</p>
+          <p className="mt-2 text-sm">
+            {state.phase.operation.status === "committed"
+              ? "You can check your collection or look up the receipt again. Neither costs Foil."
+              : state.phase.reason === "conflict"
+                ? "Do not start another opening. The same key and payload cannot be safely reconciled from this session."
+                : "We kept the exact request key, capsule revision, distribution and price. Checking again cannot reroll the card or charge twice."}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {state.phase.reason === "signed_out" ? (
+              <a className="btn btn-secondary" href={SIGN_IN_HREF}>
+                Sign in to recover
+              </a>
+            ) : null}
+            {state.phase.operation.status === "committed" ? (
+              <a className="btn btn-secondary" href="/play/collection">View collection</a>
+            ) : null}
+            {state.phase.retryable ? (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => checkAgain(state, scopeKey)}
+              >
+                Check again
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {state.phase.status === "reconciling" ? (
+        <div
+          className="notice mb-5 text-sm"
+          role="status"
+          aria-live="polite"
+          tabIndex={-1}
+          ref={statusRef}
+        >
+          <p className="font-semibold">Checking whether this opening completed…</p>
+          <p className="mt-1 text-sm">
+            {state.phase.operation.status === "committed"
+              ? "Looking up your receipt. No new card will be drawn."
+              : "If the first request never arrived, your original opening will finish now. You only pay once."}
+          </p>
+        </div>
+      ) : null}
 
       <section className="draw-summary" aria-label="Selected capsule">
         <div className="draw-summary__identity">
@@ -1299,64 +1360,6 @@ export default function DrawStudio({
           {state.phase.status === "blocked" && previewBlocked ? (
             <div className="notice mb-5 text-sm" role="status">
               {state.phase.message}
-            </div>
-          ) : null}
-
-          {state.phase.status === "unknown" ? (
-            <div className="error-box mb-5" role="alert" tabIndex={-1} ref={statusRef}>
-              <p className="font-semibold">
-                {state.phase.reason === "signed_out"
-                  ? "Sign in again to confirm this opening."
-                  : state.phase.operation.status === "committed"
-                    ? "We couldn’t load your receipt."
-                    : state.phase.reason === "conflict"
-                      ? "This saved request needs support."
-                      : "Your opening is not confirmed yet."}
-              </p>
-              <p className="mt-1">{state.phase.message}</p>
-              <p className="mt-2 text-sm">
-                {state.phase.operation.status === "committed"
-                  ? "You can check your collection or look up the receipt again. Neither costs Foil."
-                  : state.phase.reason === "conflict"
-                    ? "Do not start another opening. The same key and payload cannot be safely reconciled from this session."
-                    : "We kept the exact request key, capsule revision, distribution and price. Checking again cannot reroll the card or charge twice."}
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {state.phase.reason === "signed_out" ? (
-                  <a className="btn btn-secondary" href={SIGN_IN_HREF}>
-                    Sign in to recover
-                  </a>
-                ) : null}
-                {state.phase.operation.status === "committed" ? (
-                  <a className="btn btn-secondary" href="/play/collection">View collection</a>
-                ) : null}
-                {state.phase.retryable ? (
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => checkAgain(state, scopeKey)}
-                  >
-                    Check again
-                  </button>
-                ) : null}
-              </div>
-            </div>
-          ) : null}
-
-          {state.phase.status === "reconciling" ? (
-            <div
-              className="notice mb-5 text-sm"
-              role="status"
-              aria-live="polite"
-              tabIndex={-1}
-              ref={statusRef}
-            >
-              <p className="font-semibold">Checking whether this opening completed…</p>
-              <p className="mt-1 text-sm">
-                {state.phase.operation.status === "committed"
-                  ? "Looking up your receipt. No new card will be drawn."
-                  : "If the first request never arrived, your original opening will finish now. You only pay once."}
-              </p>
             </div>
           ) : null}
 
