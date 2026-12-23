@@ -37,6 +37,17 @@ export async function checkCabinet(client, baseURL) {
       const image = page.locator(".home-artwork img");
       const artwork = page.getByRole("link", { name: "Explore the artwork", exact: true });
       await image.waitFor();
+      // With scripting off, DOMContentLoaded can precede the first stylesheet.
+      // Compare styled geometry on both sides of the delayed image decode.
+      const styled = () =>
+        page.evaluate(() =>
+          Array.from(document.querySelectorAll('link[rel="stylesheet"]')).every(
+            (link) => link.sheet,
+          ),
+        );
+      for (let i = 0; i < 100 && !(await styled()); i++) await page.waitForTimeout(50);
+      assert(await styled(), "Stylesheet unavailable before image decode");
+      await page.evaluate(() => document.fonts.ready);
       const size = await image.boundingBox();
       assert(size?.width > 0 && size?.height > 0);
       release();
