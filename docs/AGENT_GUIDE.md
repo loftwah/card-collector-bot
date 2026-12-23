@@ -4,6 +4,8 @@ Foilbury is a local-first collectible-card cabinet. The public site, player coll
 
 ## Setup
 
+Check the [supported versions and upgrade limits](DEPENDENCIES.md) before changing the toolchain.
+
 ```sh
 pnpm install --frozen-lockfile
 pnpm run doctor --toolchain-only

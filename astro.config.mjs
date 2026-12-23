@@ -7,7 +7,11 @@ import { defineConfig } from "astro/config";
 import { loadEnv } from "vite";
 
 const fileEnv = loadEnv(process.env.NODE_ENV || "development", process.cwd(), "");
-const emdashAccessTeamDomain = (process.env.EMDASH_ACCESS_TEAM_DOMAIN || fileEnv.EMDASH_ACCESS_TEAM_DOMAIN || "jolly-cake-2b85.cloudflareaccess.com").trim();
+const emdashAccessTeamDomain = (
+  process.env.EMDASH_ACCESS_TEAM_DOMAIN ||
+  fileEnv.EMDASH_ACCESS_TEAM_DOMAIN ||
+  "jolly-cake-2b85.cloudflareaccess.com"
+).trim();
 
 export default defineConfig({
   site: "https://foilbury.loftwah.com",
@@ -57,7 +61,11 @@ export default defineConfig({
       toolbar: false,
     }),
   ],
-  vite: { plugins: [tailwindcss()] },
+  vite: {
+    plugins: [tailwindcss()],
+    // The Worker renderer and islands need the same React dispatcher after a dev restart.
+    resolve: { dedupe: ["react", "react-dom"] },
+    ssr: { optimizeDeps: { include: ["react", "react-dom", "react-dom/server.edge"] } },
+  },
   devToolbar: { enabled: false },
 });
-
