@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { readVarFile, ROOT } from "./lib/local.mjs";
+import { meetsWorkspaceRange } from "./lib/doctor-toolchain.mjs";
 
 const json = process.argv.includes("--json");
 const checks = { missing: [], configured: [], locallyVerified: [], liveVerified: [], unverified: [] };
@@ -10,10 +11,6 @@ const add = (bucket, name, detail) => checks[bucket].push({ name, detail });
 
 function command(bin, args, options = {}) {
   return spawnSync(bin, args, { cwd: ROOT, encoding: "utf8", ...options });
-}
-function readNames(file) {
-  if (!fs.existsSync(file)) return [];
-  return fs.readFileSync(file, "utf8").split(/\r?\n/).filter((line) => line && !line.trimStart().startsWith("#")).map((line) => line.split("=")[0].trim());
 }
 function values(file) {
   const map = new Map();
@@ -35,16 +32,38 @@ function localQuery(sql) {
 
 const node = process.version.replace(/^v/, "");
 const pnpmResult = command("pnpm", ["--version"]);
-const pnpm = (pnpmResult.stdout || "").trim();
-const nodeOk = /^22\.(2[3-9]|[3-9][0-9])\./.test(node) || /^24\.(2[2-9]|[3-9][0-9])\./.test(node);
-if (nodeOk) add("locallyVerified", "Node toolchain", `v${node}`);
-else add("missing", "Node toolchain", `v${node}; expected 22.23.4+ or a compatible supported release`);
-if (pnpm.startsWith("10.")) add("locallyVerified", "pnpm toolchain", pnpm);
-else add("missing", "pnpm toolchain", pnpm || "pnpm not found");
+const pnpm = pnpmResult.status === 0 ? pnpmResult.stdout.trim() : "";
+const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
+for (const [name, actual] of Object.entries({ node, pnpm })) {
+  const label = name === "node" ? "Node toolchain" : "pnpm toolchain";
+  const range = manifest.engines[name];
+  if (meetsWorkspaceRange(actual, range)) add("locallyVerified", label, actual);
+  else add("missing", label, `${actual || "not found"} (expected ${range})`);
+}
+const cli = command(path.join(ROOT, "node_modules/.bin/wrangler"), ["--version"], {
+  timeout: 5000,
+  env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
+});
+const version = cli.status === 0 ? cli.stdout.trim() : "";
+const pin = manifest.devDependencies.wrangler;
+if (version === pin) add("locallyVerified", "Workspace Wrangler", version);
+else add("missing", "Workspace Wrangler", `Run pnpm install --frozen-lockfile for ${pin}`);
 if (fs.existsSync(path.join(ROOT, "pnpm-lock.yaml"))) add("locallyVerified", "Lockfile", "pnpm-lock.yaml present");
 else add("missing", "Lockfile", "pnpm-lock.yaml missing");
 
-const envNames = readNames(path.join(ROOT, ".env"));
+const invalidToolchain = checks.missing.length > 0;
+const toolchain = { node, pnpm, wrangler: version === pin ? version : null };
+if (process.argv.includes("--toolchain-only")) {
+  const report = { toolchain, checks, scope: "Local tools only. No account, Access, database or server check." };
+  if (json) console.log(JSON.stringify(report, null, 2));
+  else {
+    for (const group of ["locallyVerified", "missing"]) {
+      for (const check of checks[group]) console.log(`${group} · ${check.name}: ${check.detail}`);
+    }
+    console.log(report.scope);
+  }
+  process.exit(invalidToolchain ? 1 : 0);
+}
 const envValues = values(path.join(ROOT, ".env"));
 const configuredNames = ["CF_ACCOUNT_ID", "CF_API_TOKEN", "CF_ACCESS_KEY_ID", "CF_SECRET_ACCESS_KEY", "CF_S3_API_ENDPOINT", "FAL_AI_API_KEY", "ELEVENLABS_API_KEY", "RESEND_API_KEY", "RESEND_FROM_ADDRESS", "ADMIN_DISCORD_WEBHOOK_URL", "DISCORD_APPLICATION_ID", "DISCORD_PUBLIC_KEY", "DISCORD_BOT_TOKEN"];
 for (const name of configuredNames) {
@@ -113,7 +132,7 @@ try {
 const result = {
   generatedAt: new Date().toISOString(),
   url,
-  toolchain: { node: node, pnpm },
+  toolchain,
   checks,
   note: "Default checks are local and read-only. No Cloudflare, Discord, email or generation request was made. Provider presence does not imply live verification.",
 };
@@ -129,4 +148,4 @@ else {
   }
   console.log("No secrets were printed. Default checks are local and read-only.");
 }
-process.exit(checks.missing.some((check) => ["Node toolchain", "pnpm toolchain", "D1 domain schema", "Local tenant bootstrap", ".dev.vars"].includes(check.name)) ? 1 : 0);
+process.exit(invalidToolchain || checks.missing.some((check) => ["D1 domain schema", "Local tenant bootstrap", ".dev.vars"].includes(check.name)) ? 1 : 0);
