@@ -19,8 +19,8 @@ trigger.
 | Card | draft → published; published → draft/retired; retired → draft/published | Restoring clears `archived_at`; draft → retired is rejected |
 | Collection | draft → published/archived; published → draft/archived; archived → draft | Stale edits use `expectedVersion` and return 409 |
 | Membership | invited → active/revoked; active → suspended/revoked; suspended → active/revoked; revoked → active | Suspension/revocation revokes sessions; restoration is audited |
-| Gift campaign | previewed → sending/cancelled; sending → completed/partial/failed; partial/failed → sending; completed → completed | Per-recipient awards are idempotent; retry only processes pending/failed |
-| Render job | pending → running/cancelled; running → succeeded/failed; failed → pending | Claim is atomic; complete requires `running`; retries never re-roll a draw |
+| Gift campaign | previewed → sending/cancelled; sending → completed/partial/failed; partial → sending/completed; failed → sending; completed → completed | Per-recipient awards are idempotent; retry only processes pending/failed |
+| Render job | pending → running/cancelled; running → succeeded/failed/cancelled; failed → pending/running | Claim is atomic; complete requires `running`; retries never re-roll a draw |
 | Draw | ready → submitting → committed/unknown; unknown → committed/failed; committed → revealed | A lost response is retried with the same idempotency key; the recorded receipt is returned |
 | Import | previewed → running → complete/partial/failed; partial/failed → running | Source hash + expected version prevent silent overwrites; each item is recorded |
 
@@ -157,6 +157,12 @@ checks the current player, scope, Bot and request digest before returning the
 receipt. A missing record cannot start a new draw. “Open another” clears the
 saved operation without buying a card. Closing the tab can clear session storage.
 The collection still holds the copy.
+
+D1 keeps each completed key in `fb_idempotency_keys` without automatic expiry.
+The actor, tenant, operation and key identify one row. A different request
+digest returns a conflict. Any future retention change must preserve lookup
+for the full retry window or prevent an old pending request from opening
+another card.
 
 Refreshing the preview while an operation is unconfirmed never rebinds the
 key. If the revision, distribution or price changed, the client keeps the
