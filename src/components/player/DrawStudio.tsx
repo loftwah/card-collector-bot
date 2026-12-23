@@ -655,14 +655,14 @@ export default function DrawStudio({
           return;
         }
 
-        if (failure.kind === "unknown") {
+        if (failure.kind === "unknown" || operation.status === "committed") {
           dispatch({
             type: "reconcile/unknown",
             scopeKey: requestScopeKey,
             operation: pending,
             reason: "lost",
             message: failure.message,
-            retryable: failure.retryable,
+            retryable: failure.kind === "unknown" ? failure.retryable : true,
           });
           return;
         }
@@ -1307,21 +1307,28 @@ export default function DrawStudio({
               <p className="font-semibold">
                 {state.phase.reason === "signed_out"
                   ? "Sign in again to confirm this opening."
-                  : state.phase.reason === "conflict"
-                    ? "This saved request needs support."
-                    : "Your opening is not confirmed yet."}
+                  : state.phase.operation.status === "committed"
+                    ? "We couldn’t load your receipt."
+                    : state.phase.reason === "conflict"
+                      ? "This saved request needs support."
+                      : "Your opening is not confirmed yet."}
               </p>
               <p className="mt-1">{state.phase.message}</p>
               <p className="mt-2 text-sm">
-                {state.phase.reason === "conflict"
-                  ? "Do not start another opening. The same key and payload cannot be safely reconciled from this session."
-                  : "We kept the exact request key, capsule revision, distribution and price. Checking again cannot reroll the card or charge twice."}
+                {state.phase.operation.status === "committed"
+                  ? "You can check your collection or look up the receipt again. Neither costs Foil."
+                  : state.phase.reason === "conflict"
+                    ? "Do not start another opening. The same key and payload cannot be safely reconciled from this session."
+                    : "We kept the exact request key, capsule revision, distribution and price. Checking again cannot reroll the card or charge twice."}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 {state.phase.reason === "signed_out" ? (
                   <a className="btn btn-secondary" href={SIGN_IN_HREF}>
                     Sign in to recover
                   </a>
+                ) : null}
+                {state.phase.operation.status === "committed" ? (
+                  <a className="btn btn-secondary" href="/play/collection">View collection</a>
                 ) : null}
                 {state.phase.retryable ? (
                   <button

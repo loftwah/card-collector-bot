@@ -191,3 +191,14 @@ recent strong authentication and record the actor, scope, reason and campaign ID
 - `failRenderJob` and `completeRenderJob` are conditional writes on
   `status='running'` plus the attempt number; a terminal job cannot be reopened
   by a late completion/failure.
+
+If a local card renderer stops, claim its job by ID after 30 minutes. That
+claim marks an expired running attempt failed before competing for the next
+attempt. Exhausted jobs stay failed. This never resubmits a generation job.
+
+The publication decision happens in D1. The current attempt, membership,
+role, capability revision and applicable credential must still match when the
+transaction writes the result. A cancelled or superseded upload can leave
+content-addressed bytes in R2. It cannot replace either published face, create
+an asset record or emit a completion event. Storage cleanup must preserve
+shared blobs. Normal direct publishing keeps its own transaction.

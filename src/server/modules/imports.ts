@@ -11,7 +11,7 @@ import {
   setCardStatus,
   getTaxonomy,
 } from "./catalogue";
-import { getAsset } from "./assets";
+import { getAsset, prepareRenderAsset, prepareBackRenderAsset } from "./assets";
 import { assertTransition } from "../state";
 
 export interface ImportVariantSpec {
@@ -699,7 +699,56 @@ export async function listRenderJobs(ctx: Ctx, status?: string) {
   );
 }
 
+// A timed-out local renderer can be reclaimed explicitly. Generation jobs
+// have different cost and recovery rules and never use this path.
+const renderLeaseMs = 30 * 60_000;
+
+// Keep the route's principal and credential live at the D1 mutation boundary.
+function renderAuthority(ctx: Ctx) {
+  const user = ctx.user;
+  if (!user) throw new ApiError(401, "authentication_required", "Sign in to render.");
+  const args: unknown[] = [ctx.tenant.id, user.id, user.role, user.capabilityRevision ?? 1];
+  let credential = "";
+  if (ctx.actor.type === "agent") {
+    credential = `AND EXISTS (
+      SELECT 1 FROM fb_agent_tokens t JOIN fb_agent_grants g ON g.id=t.grant_id
+       WHERE t.id=? AND g.agent_id=? AND g.represented_user_id=m.user_id AND g.tenant_id=m.tenant_id
+         AND t.revoked_at IS NULL AND g.status='active' AND g.revoked_at IS NULL
+         AND julianday(g.expires_at)>julianday('now')
+         AND EXISTS (SELECT 1 FROM json_each(g.scopes_json) WHERE value='ops:read')
+         AND EXISTS (SELECT 1 FROM json_each(g.scopes_json) WHERE value='render:write'))`;
+    args.push(ctx.agentTokenId ?? null, ctx.actor.id);
+  } else if (ctx.sessionId) {
+    credential = `AND EXISTS (SELECT 1 FROM fb_sessions s WHERE s.id=? AND s.user_id=m.user_id
+      AND s.tenant_id=m.tenant_id AND s.revoked_at IS NULL AND julianday(s.expires_at)>julianday('now'))`;
+    args.push(ctx.sessionId);
+  }
+  if (ctx.accessIdentity && ctx.accessStatus === "linked") {
+    credential += ` AND ?>unixepoch('now') AND EXISTS (
+      SELECT 1 FROM fb_access_identities ai WHERE ai.user_id=m.user_id
+       AND ai.team_domain=? AND ai.subject=? AND ai.revoked_at IS NULL)`;
+    args.push(Number(ctx.accessIdentity.payload.exp ?? 0), ctx.config.access.teamDomain, ctx.accessIdentity.subject);
+  }
+  return {
+    sql: `EXISTS (SELECT 1 FROM fb_memberships m JOIN fb_users u ON u.id=m.user_id
+           WHERE m.tenant_id=? AND m.user_id=? AND m.role=? AND m.capability_revision=?
+             AND u.disabled_at IS NULL AND m.status='active' AND m.revoked_at IS NULL ${credential})`,
+    args,
+  };
+}
+
 export async function claimRenderJob(ctx: Ctx, jobId?: string) {
+  const authority = renderAuthority(ctx);
+  if (jobId) {
+    assertTransition("render_job", "running", "failed");
+    const now = nowIso();
+    await ctx.db.prepare(
+      `UPDATE fb_jobs SET status='failed', locked_at=NULL, last_error='Render attempt expired',
+          available_at=?, updated_at=?
+        WHERE id=? AND tenant_id=? AND kind='render_card' AND status='running'
+          AND COALESCE(locked_at,updated_at)<=? AND ${authority.sql}`,
+    ).bind(now, now, jobId, ctx.tenant.id, new Date(Date.now() - renderLeaseMs).toISOString(), ...authority.args).run();
+  }
   const job = await first<{
     id: string;
     status: string;
@@ -709,7 +758,7 @@ export async function claimRenderJob(ctx: Ctx, jobId?: string) {
   }>(
     ctx.db,
     jobId
-      ? "SELECT id, status, payload_json, attempts, max_attempts FROM fb_jobs WHERE id = ? AND tenant_id = ? AND status IN ('pending','failed') AND available_at <= ?"
+      ? "SELECT id, status, payload_json, attempts, max_attempts FROM fb_jobs WHERE id = ? AND tenant_id = ? AND kind = 'render_card' AND status IN ('pending','failed') AND available_at <= ?"
       : "SELECT id, status, payload_json, attempts, max_attempts FROM fb_jobs WHERE tenant_id = ? AND kind = 'render_card' AND status = 'pending' AND available_at <= ? ORDER BY created_at LIMIT 1",
     ...(jobId ? [jobId, ctx.tenant.id, nowIso()] : [ctx.tenant.id, nowIso()]),
   );
@@ -722,13 +771,16 @@ export async function claimRenderJob(ctx: Ctx, jobId?: string) {
     ctx.db,
     `UPDATE fb_jobs
         SET status = 'running', locked_at = ?, attempts = attempts + 1, updated_at = ?
-      WHERE id = ? AND status = ? AND attempts = ?
+      WHERE id = ? AND status = ? AND attempts = ? AND attempts < max_attempts
+        AND tenant_id = ? AND kind = 'render_card' AND ${authority.sql}
       RETURNING id`,
     nowIso(),
     nowIso(),
     job.id,
     job.status,
     job.attempts,
+    ctx.tenant.id,
+    ...authority.args,
   );
   if (!claimed) return null;
   return {
@@ -761,12 +813,14 @@ export async function failRenderJob(
   }
   const retry = job.attempts < job.max_attempts;
   const next = retry ? "pending" : "failed";
+  const authority = renderAuthority(ctx);
   assertTransition("render_job", "running", "failed");
+  if (retry) assertTransition("render_job", "failed", "pending");
   const updated = await ctx.db
     .prepare(
       `UPDATE fb_jobs
-          SET status = ?, available_at = ?, last_error = ?, updated_at = ?
-        WHERE id = ? AND tenant_id = ? AND status = 'running' AND attempts = ?`,
+          SET status = ?, locked_at = NULL, available_at = ?, last_error = ?, updated_at = ?
+        WHERE id = ? AND tenant_id = ? AND kind = 'render_card' AND status = 'running' AND attempts = ? AND ${authority.sql}`,
     )
     .bind(
       next,
@@ -776,6 +830,7 @@ export async function failRenderJob(
       jobId,
       ctx.tenant.id,
       expectedAttempt,
+      ...authority.args,
     )
     .run();
   if ((updated.meta?.changes ?? 0) !== 1) {
@@ -810,47 +865,41 @@ export async function completeRenderJob(
     recipe_id: string;
     variant_name: string;
   };
-  const { createRenderAsset } = await import("./assets");
-  const render = await createRenderAsset(ctx, {
-    variantId: payload.variant_id,
-    recipeId: payload.recipe_id,
-    bytes,
-  });
-  let back = null;
-  if (backBytes?.length) {
-    const { createBackRenderAsset } = await import("./assets");
-    back = await createBackRenderAsset(ctx, {
-      variantId: payload.variant_id,
-      recipeId: payload.recipe_id,
-      bytes: backBytes,
-    });
-  }
-  const completed = await ctx.db
-    .prepare(
-      `UPDATE fb_jobs
-          SET status = 'succeeded', result_json = ?, last_error = NULL, updated_at = ?
-        WHERE id = ? AND tenant_id = ? AND status = 'running' AND attempts = ?`,
-    )
-    .bind(JSON.stringify({ ...render, back }), nowIso(), jobId, ctx.tenant.id, expectedAttempt)
-    .run();
-  if ((completed.meta?.changes ?? 0) !== 1) {
-    throw new ApiError(409, "job_not_running", "A terminal render job cannot be completed again.");
-  }
-  await ctx.db.batch([
-    ctx.db
-      .prepare(
+  assertTransition("render_job", job.status, "succeeded");
+  const authority = renderAuthority(ctx);
+  const identity = { variantId: payload.variant_id, recipeId: payload.recipe_id };
+  const front = await prepareRenderAsset(ctx, { ...identity, bytes });
+  const back = backBytes?.length ? await prepareBackRenderAsset(ctx, { ...identity, bytes: backBytes }) : null;
+  const result = { ...front.result, back: back?.result ?? null };
+  const now = nowIso();
+  // Blobs are content-addressed. No asset pointer, receipt or event becomes
+  // visible until this same attempt wins the transaction.
+  try {
+    await ctx.db.batch([
+      ctx.db.prepare(
+        `UPDATE fb_jobs SET status='succeeded', result_json=?, last_error=NULL, locked_at=NULL, updated_at=?
+          WHERE id=? AND tenant_id=? AND kind='render_card' AND status='running' AND attempts=?
+            AND ${authority.sql}`,
+      ).bind(JSON.stringify(result), now, jobId, ctx.tenant.id, expectedAttempt, ...authority.args),
+      ctx.db.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json('stale_render_attempt') END"),
+      ...front.statements,
+      ...(back?.statements ?? []),
+      ctx.db.prepare(
         "INSERT INTO fb_outbox (id, tenant_id, topic, payload_json, status, attempts, available_at, created_at) VALUES (?, ?, 'render.completed', ?, 'pending', 0, ?, ?)",
-      )
-      .bind(
-        newId("out"),
-        ctx.tenant.id,
-        JSON.stringify({ job_id: jobId, ...render, back }),
-        nowIso(),
-        nowIso(),
-      ),
-    auditStatement(ctx, "render.completed", "job", jobId, { ...render, back }),
-  ]);
-  return { ...render, back };
+      ).bind(newId("out"), ctx.tenant.id, JSON.stringify({ job_id: jobId, ...result }), now, now),
+      auditStatement(ctx, "render.completed", "job", jobId, result),
+    ]);
+  } catch (error) {
+    if (error instanceof Error && /malformed JSON/i.test(error.message) &&
+      !(await first(ctx.db,
+        `SELECT 1 FROM fb_jobs WHERE id=? AND tenant_id=? AND kind='render_card'
+           AND status='running' AND attempts=? AND ${authority.sql}`,
+        jobId, ctx.tenant.id, expectedAttempt, ...authority.args))) {
+      throw new ApiError(409, "job_attempt_superseded", "Check the job and your access before rendering again.");
+    }
+    throw error;
+  }
+  return result;
 }
 
 export async function estimateGenerationPlan(

@@ -353,7 +353,7 @@ export async function assetUrl(asset: AssetRow): Promise<string> {
     : `/media/asset/${asset.id}`;
 }
 
-export async function createRenderAsset(
+export async function prepareRenderAsset(
   ctx: Ctx,
   input: {
     variantId: string;
@@ -457,11 +457,16 @@ export async function createRenderAsset(
       access,
     }),
   ];
-  await ctx.db.batch(statements);
-  return { assetId, publicUrl, width: dimensions.width, height: dimensions.height, sha256: hash };
+  return { statements, result: { assetId, publicUrl, width: dimensions.width, height: dimensions.height, sha256: hash } };
 }
 
-export async function createBackRenderAsset(
+export async function createRenderAsset(ctx: Ctx, input: Parameters<typeof prepareRenderAsset>[1]) {
+  const { statements, result } = await prepareRenderAsset(ctx, input);
+  await ctx.db.batch(statements);
+  return result;
+}
+
+export async function prepareBackRenderAsset(
   ctx: Ctx,
   input: { variantId: string; recipeId: string; bytes: Uint8Array },
 ) {
@@ -553,8 +558,13 @@ export async function createBackRenderAsset(
       access,
     }),
   ];
+  return { statements, result: { assetId, width: dimensions.width, height: dimensions.height, sha256: hash } };
+}
+
+export async function createBackRenderAsset(ctx: Ctx, input: Parameters<typeof prepareBackRenderAsset>[1]) {
+  const { statements, result } = await prepareBackRenderAsset(ctx, input);
   await ctx.db.batch(statements);
-  return { assetId, width: dimensions.width, height: dimensions.height, sha256: hash };
+  return result;
 }
 
 export async function createDerivative(
