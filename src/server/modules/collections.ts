@@ -80,13 +80,58 @@ async function platformCatalogueTenantId(ctx: Ctx): Promise<string> {
   return main?.id ?? ctx.tenant.id;
 }
 
-function globalScopeClause(user: Ctx["user"]): { sql: string; params: unknown[] } {
-  const scope = user?.globalCollectionScope;
-  if (!scope) return { sql: "", params: [] };
-  if (scope.all) return { sql: "(c.scope = 'global')", params: [] };
+async function collectionScope(ctx: Ctx, includeAll = false) {
+  if (!includeAll) return collectionVisibilitySql(await viewerAccess(ctx));
+  const scope = ctx.user?.globalCollectionScope;
+  const tenant = ctx.tenant.id;
+  if (!scope || ctx.user?.platformAdmin) {
+    return { sql: "(c.scope = 'global' OR c.owner_tenant_id = ?)", params: [tenant] };
+  }
+  const ownBot = "(c.scope = 'bot' AND c.owner_tenant_id = ?)";
+  if (scope.all) return { sql: `(c.scope = 'global' OR ${ownBot})`, params: [tenant] };
   const ids = scope.collectionIds;
-  if (!ids.length) return { sql: "(c.scope = 'global' AND 0 = 1)", params: [] };
-  return { sql: `(c.scope = 'global' AND c.id IN (${ids.map(() => "?").join(",")}))`, params: ids };
+  if (!ids.length) return { sql: ownBot, params: [tenant] };
+  return {
+    sql: `((c.scope = 'global' AND c.id IN (${ids.map(() => "?").join(",")})) OR ${ownBot})`,
+    params: [...ids, tenant],
+  };
+}
+
+type CollectionResult = CollectionRow & {
+  card_count: number;
+  enabled: number;
+  owner_name: string;
+  cover_url: string | null;
+};
+
+function collectionProjection(enabled: "0" | "COALESCE(bc.enabled, 0)") {
+  return `SELECT c.*,
+            (SELECT COUNT(*) FROM fb_collection_cards cc WHERE cc.collection_id = c.id) AS card_count,
+            ${enabled} AS enabled,
+            COALESCE(t.name, 'Foilbury global') AS owner_name,
+            (SELECT vr.public_url
+               FROM fb_collection_cards cc2
+               JOIN fb_variants v2 ON v2.card_id = cc2.card_id AND v2.status = 'published' AND v2.archived_at IS NULL
+               JOIN fb_variant_renders vr ON vr.variant_id = v2.id AND vr.status = 'published'
+              WHERE cc2.collection_id = c.id
+              ORDER BY cc2.sort, v2.name
+              LIMIT 1) AS cover_url
+       FROM fb_collections c
+       LEFT JOIN fb_tenants t ON t.id = c.owner_tenant_id`;
+}
+
+const summarySql = `${collectionProjection("COALESCE(bc.enabled, 0)")}
+       LEFT JOIN fb_bot_collections bc ON bc.collection_id = c.id AND bc.bot_id = ?`;
+
+function summary(ctx: Ctx, row: CollectionResult): CollectionSummary {
+  return {
+    ...row,
+    enabled: Boolean(row.enabled),
+    manageable: row.scope === "global"
+      ? canManageGlobalCollection(ctx, row.id)
+      : Boolean(ctx.user && (ctx.user.role === "owner" || hasCapability(ctx.user, "content"))),
+    audience_label: audienceLabel(row.view_audience),
+  };
 }
 
 export async function listCollections(
@@ -94,70 +139,21 @@ export async function listCollections(
   options?: { includeArchived?: boolean; includeAll?: boolean },
 ): Promise<CollectionSummary[]> {
   const bot = await botForTenant(ctx.db, ctx.tenant.id);
-  const access = await viewerAccess(ctx);
-  const visibility = collectionVisibilitySql(access);
-  const platformScope = globalScopeClause(ctx.user);
-  const scopeClause = options?.includeAll
-    ? ctx.user?.globalCollectionScope && !ctx.user.platformAdmin
-      ? `((${platformScope.sql}) OR (c.scope = 'bot' AND c.owner_tenant_id = ?))`
-      : "(c.scope = 'global' OR c.owner_tenant_id = ?)"
-    : visibility.sql;
-  const params: unknown[] = [bot?.id ?? "", options?.includeArchived ? 1 : 0];
-  if (options?.includeAll) {
-    if (ctx.user?.globalCollectionScope && !ctx.user.platformAdmin)
-      params.push(...platformScope.params);
-    params.push(ctx.tenant.id);
-  } else params.push(...visibility.params);
-  const rows = await all<CollectionSummary & { owner_name: string | null }>(
+  const scope = await collectionScope(ctx, options?.includeAll);
+  const rows = await all<CollectionResult>(
     ctx.db,
-    `SELECT c.*,
-            (SELECT COUNT(*) FROM fb_collection_cards cc WHERE cc.collection_id = c.id) AS card_count,
-            COALESCE(bc.enabled, 0) AS enabled,
-            COALESCE(t.name, 'Foilbury global') AS owner_name,
-            (SELECT vr.public_url
-               FROM fb_collection_cards cc2
-               JOIN fb_variants v2 ON v2.card_id = cc2.card_id AND v2.status = 'published' AND v2.archived_at IS NULL
-               JOIN fb_variant_renders vr ON vr.variant_id = v2.id AND vr.status = 'published'
-              WHERE cc2.collection_id = c.id
-              ORDER BY cc2.sort, v2.name
-              LIMIT 1) AS cover_url
-       FROM fb_collections c
-       LEFT JOIN fb_tenants t ON t.id = c.owner_tenant_id
-       LEFT JOIN fb_bot_collections bc ON bc.collection_id = c.id AND bc.bot_id = ?
-      WHERE c.archived_at IS NULL
-        AND (? = 1 OR c.status <> 'archived')
-        AND ${scopeClause}
+    `${summarySql}
+      WHERE c.archived_at IS NULL AND (? = 1 OR c.status <> 'archived') AND ${scope.sql}
       ORDER BY CASE c.scope WHEN 'global' THEN 0 ELSE 1 END, c.sort, c.name`,
-    ...params,
+    bot?.id ?? "", options?.includeArchived ? 1 : 0, ...scope.params,
   );
-  return rows.map((row) => ({
-    ...row,
-    enabled: Boolean(row.enabled),
-    manageable:
-      row.scope === "global"
-        ? canManageGlobalCollection(ctx, row.id)
-        : Boolean(ctx.user && (ctx.user.role === "owner" || hasCapability(ctx.user, "content"))),
-    owner_name: row.owner_name ?? "Foilbury global",
-    audience_label: audienceLabel(row.view_audience),
-  }));
+  return rows.map((row) => summary(ctx, row));
 }
 
 export async function listPublicCollections(ctx: Ctx): Promise<CollectionSummary[]> {
-  const rows = await all<CollectionSummary & { owner_name: string | null }>(
+  const rows = await all<CollectionResult>(
     ctx.db,
-    `SELECT c.*,
-            (SELECT COUNT(*) FROM fb_collection_cards cc WHERE cc.collection_id = c.id) AS card_count,
-            0 AS enabled,
-            COALESCE(t.name, 'Foilbury global') AS owner_name,
-            (SELECT vr.public_url
-               FROM fb_collection_cards cc2
-               JOIN fb_variants v2 ON v2.card_id = cc2.card_id AND v2.status = 'published' AND v2.archived_at IS NULL
-               JOIN fb_variant_renders vr ON vr.variant_id = v2.id AND vr.status = 'published'
-              WHERE cc2.collection_id = c.id
-              ORDER BY cc2.sort, v2.name
-              LIMIT 1) AS cover_url
-       FROM fb_collections c
-       LEFT JOIN fb_tenants t ON t.id = c.owner_tenant_id
+    `${collectionProjection("0")}
       WHERE ${publicCollectionSql("c")}
       ORDER BY c.featured DESC, c.sort, c.name`,
   );
@@ -165,7 +161,6 @@ export async function listPublicCollections(ctx: Ctx): Promise<CollectionSummary
     ...row,
     enabled: false,
     manageable: false,
-    owner_name: row.owner_name ?? "Foilbury global",
     audience_label: audienceLabel(row.view_audience),
   }));
 }
@@ -176,38 +171,11 @@ export async function getCollection(
   options?: { includeAll?: boolean },
 ): Promise<CollectionSummary> {
   const bot = await botForTenant(ctx.db, ctx.tenant.id);
-  const access = await viewerAccess(ctx);
-  const visibility = collectionVisibilitySql(access);
-  const platformScope = globalScopeClause(ctx.user);
-  const identityClause = options?.includeAll
-    ? ctx.user?.globalCollectionScope && !ctx.user.platformAdmin
-      ? `((${platformScope.sql}) OR (c.scope = 'bot' AND c.owner_tenant_id = ?))`
-      : "(c.scope = 'global' OR c.owner_tenant_id = ?)"
-    : visibility.sql;
-  const params: unknown[] = [bot?.id ?? "", id];
-  if (options?.includeAll) {
-    if (ctx.user?.globalCollectionScope && !ctx.user.platformAdmin)
-      params.push(...platformScope.params);
-    params.push(ctx.tenant.id);
-  } else params.push(...visibility.params);
-  const row = await first<CollectionSummary & { owner_name: string | null }>(
+  const scope = await collectionScope(ctx, options?.includeAll);
+  const row = await first<CollectionResult>(
     ctx.db,
-    `SELECT c.*,
-            (SELECT COUNT(*) FROM fb_collection_cards cc WHERE cc.collection_id = c.id) AS card_count,
-            COALESCE(bc.enabled, 0) AS enabled,
-            COALESCE(t.name, 'Foilbury global') AS owner_name,
-            (SELECT vr.public_url
-               FROM fb_collection_cards cc2
-               JOIN fb_variants v2 ON v2.card_id = cc2.card_id AND v2.status = 'published' AND v2.archived_at IS NULL
-               JOIN fb_variant_renders vr ON vr.variant_id = v2.id AND vr.status = 'published'
-              WHERE cc2.collection_id = c.id
-              ORDER BY cc2.sort, v2.name
-              LIMIT 1) AS cover_url
-       FROM fb_collections c
-       LEFT JOIN fb_tenants t ON t.id = c.owner_tenant_id
-       LEFT JOIN fb_bot_collections bc ON bc.collection_id = c.id AND bc.bot_id = ?
-      WHERE c.id = ? AND ${identityClause}`,
-    ...params,
+    `${summarySql} WHERE c.id = ? AND ${scope.sql}`,
+    bot?.id ?? "", id, ...scope.params,
   );
   if (!row)
     throw new ApiError(
@@ -215,16 +183,7 @@ export async function getCollection(
       "collection_not_found",
       "That collection is not available to this account.",
     );
-  return {
-    ...row,
-    enabled: Boolean(row.enabled),
-    manageable:
-      row.scope === "global"
-        ? canManageGlobalCollection(ctx, row.id)
-        : Boolean(ctx.user && (ctx.user.role === "owner" || hasCapability(ctx.user, "content"))),
-    owner_name: row.owner_name ?? "Foilbury global",
-    audience_label: audienceLabel(row.view_audience),
-  };
+  return summary(ctx, row);
 }
 
 export async function listCollectionCards(

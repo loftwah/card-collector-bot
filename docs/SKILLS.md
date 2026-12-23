@@ -434,3 +434,26 @@ The slice replaced the public manifesto hero with a restrained library landing, 
 | shadcn/ui | Existing `components.json`; `@/components/ui` alias | Reused the existing button, field, panel and token vocabulary; the new landing uses the same `btn` contract and the brand kit uses native figures and links | The change needed new composition and token values, not a second primitive library. The primary button is now ink/paper with a pill radius; secondary buttons remain outlined. | `src/styles/global.css`, `src/pages/index.astro`, `src/pages/brand-kit.astro`; no new primitive dependency. |
 | Playwright | `@playwright/test` 1.64.1 via the Playwright MCP browser | Rendered light/dark desktop, 390px mobile, full brand-kit sections, favicon/app-icon sizes and the Open Graph/banner assets in real Chromium | Full-page screenshots do not trigger `loading="lazy"` images; the brand-kit review scrolled with a real wheel before capture. Sticky headers duplicate in full-page captures and are a capture artefact, not a page defect. Programmatic `scrollTo` was ignored in this browser context; mouse wheel worked. | `pnpm check` 7/7 gates; `pnpm build`; screenshots under `.foilbury/brand-audit/`; no production data mutation. |
 | Wrangler / Workers best practices | Project-local `.agents/skills/wrangler` and `.agents/skills/workers-best-practices`; `wrangler.production.jsonc` | Used the project build and Wrangler deploy path after the repository's release script refused because its isolated-harness flag is disabled; verified the emitted Worker and live routes after upload | The release entrypoint is intentionally hard-held by `verifiedIsolatedHarnessAvailable = false`. The explicit build + Wrangler path is recorded here as an operator exception, not a change to the release gate. | Production worker revision and smoke result recorded in the delivery receipt; no D1 migration, binding or Access change. |
+
+## Collection reads (#88)
+
+The development-only [untangle-codebase](https://github.com/caldoai/skills/tree/d5b68dace378219890d821adb3685538e2c69b04/skills/untangle-codebase)
+skill lives in `.agents/skills/untangle-codebase` with its MIT licence.
+The review covered the core workflow. Both optional sweeps stayed off.
+
+Decisions against [3c35011](https://github.com/loftwah/card-collector-bot/tree/3c35011):
+
+- `src/server/modules/collections.ts` lines 83–229 assembled list and detail
+  permissions twice. A change to a placeholder had to match a separate branch
+  that pushed the right tenant or collection IDs. Return the predicate and its
+  bindings together. Management reads can skip membership and viewer queries
+  because their scope comes from the authenticated context.
+- The same three queries selected the fallback cover, owner and count. Share
+  that projection. Keep the public query independent of the signed-in user,
+  including its public approval requirement, featured order and disabled
+  management flags. Keep the list archive filter separate from detail lookup.
+- `src/server/api/router.ts` lines 720–737 and `src/server/discord/commands.ts`
+  lines 2097 and 2964 already ask the domain for collections. Keep presentation
+  there. Leave the award ledger in `modules/economy.ts` (120), trade settlement
+  in `modules/trades.ts` (274) and imported card metadata in `modules/imports.ts`
+  (121). Retry keys, ownership transfer and provenance have different lifetimes.
