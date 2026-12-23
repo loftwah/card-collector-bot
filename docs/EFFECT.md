@@ -2,7 +2,7 @@
 
 ## Decision
 
-- Version: `effect@4.1.2`, pinned exactly in `package.json` (no range), matching
+- Original version: `effect@4.1.2`, pinned exactly in `package.json` (no range), matching
   the installed stable major. API decisions were checked against the official v4
   documentation on 2026-11-04:
   - <https://effect.website/docs/v4/error-management/retrying>
@@ -144,7 +144,49 @@ handler chunk and total emitted JavaScript are the meaningful measurements.
 
 The total also includes shared Effect imports pulled into other entrypoints. The
 build completed with the existing non-blocking Vite chunk-size and sourcemap
-warnings. No deployment was performed.
+warnings. That initial measurement stopped at the local build.
+
+## When a draw commits before delivery finishes
+
+The [production draw and resend](https://github.com/loftwah/card-collector-bot/issues/22#issuecomment-6623077167)
+exposed a four-second deadline. The debit had committed, but settlement needed
+more time. The workflow now allows 20 seconds for commit and settlement. It
+reconstructs an uncertain result from the original draw, wallet, ledger and
+achievement records. Re-sending the receipt returned the same serial without
+another debit.
+
+The [release record](https://github.com/loftwah/card-collector-bot/issues/19#issuecomment-6623077120)
+ties that check to source `4a6f04c`, which includes `87580a4`. Both that handler
+and the one in `64a3aa0` dispatch the deferred opening to
+`runDiscordDrawForInteraction`. The interaction ID joins the operational start
+and finish to the receipt and the idempotency key. The production Worker samples
+10% of traces. A trace can be missing even when the receipt exists.
+
+### Replaying the release locally
+
+On 23 December 2026, two isolated worktrees used the same lockfile, Node
+22.24.0 and pnpm 10.34.4. Each built with `pnpm build`. Five fresh processes per
+revision ran the signed opening in `tests/production-path/discord-worker.test.ts`
+against the emitted Worker with local D1, R2 and a fake Discord transport.
+The timer ran from dispatch to acknowledgement and then to the first terminal
+row, polling every 10 ms. Separate startup samples ran from Miniflare
+construction with the emitted modules in memory to `ready`.
+
+| Local measure | Before the draw workflow, 3ca12ed | Deployed repair, 4a6f04c |
+| --- | ---: | ---: |
+| Emitted server .mjs bytes | 13,820,177 | 13,932,728 |
+| Median local runtime startup | 756 ms | 634 ms |
+| Median acknowledgement | 2 ms | 3 ms |
+| Median terminal observation | 42 ms | 37 ms |
+
+This comparison includes intervening changes and host scheduling. The terminal
+difference is smaller than one polling interval. These samples cannot establish
+a speedup or predict production latency.
+
+The current [dependency refresh](DEPENDENCIES.md) pins Effect 4.2.2. The
+`64a3aa0` release bundle passed the local signed draw, reveal and invalid
+signature checks. These used the same isolated transport. The live receipt
+above remains the evidence for actual Discord delivery.
 
 ## Worker lifetime
 
