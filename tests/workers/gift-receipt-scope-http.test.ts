@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { APIContext } from "astro";
 import { ALL } from "../../src/pages/api/v1/[...path]";
 import { createSession } from "../../src/server/modules/identity";
-import { bootstrap, ctxFor, runtime } from "./helpers";
+import { getPoolPreview } from "../../src/server/modules/pools";
+import { bootstrap, ctxFor, fixturePool, runtime, walletBalance } from "./helpers";
 
 async function client(email: string, tenant = "cabinet") {
   const ctx = await ctxFor(tenant, email);
@@ -65,4 +66,35 @@ describe("HTTP gift receipt Bot scope", () => {
     expect(otherResult.json.items.map((item: { id: string }) => item.id)).toEqual(["award_other"]);
     expect(JSON.stringify(otherResult.json)).not.toContain('"description":"Here"');
   });
+});
+
+it("recovers the same draw only for its active player without issuing an absent receipt", async () => {
+  await bootstrap();
+  const player = await ctxFor("cabinet", "player@foilbury.local");
+  await fixturePool(player);
+  const preview = await getPoolPreview(player, "test-pool");
+  const body = { pool: "test-pool", expectedRevision: preview.revision, expectedDistribution: preview.distribution_fingerprint };
+  const request = await client("player@foilbury.local");
+  const other = await client("owner@foilbury.local");
+  const snapshot = async () => ({
+    draws: await runtime.DB.prepare("SELECT count(*) AS n FROM fb_draws").first("n"),
+    inventory: await runtime.DB.prepare("SELECT count(*) AS n FROM fb_card_instances").first("n"),
+    ledger: await runtime.DB.prepare("SELECT count(*) AS n FROM fb_ledger_entries").first("n"),
+    balance: await walletBalance(player, player.user!.id),
+  });
+  const before = await snapshot();
+  expect((await request("draws/receipt", "POST", body)).status).toBe(404);
+  expect(await snapshot()).toEqual(before);
+
+  const draw = await request("draws", "POST", body);
+  expect(draw.status).toBe(200);
+  const committed = await snapshot();
+  const saved = await request("draws/receipt", "POST", body);
+  expect(saved.json).toMatchObject({ instance_id: draw.json.instance_id, serial: draw.json.serial, replayed: true });
+  expect((await other("draws/receipt", "POST", body)).status).toBe(404);
+  expect((await request("draws/receipt", "POST", { ...body, expectedRevision: 2 })).status).toBe(409);
+  await runtime.DB.prepare("UPDATE fb_memberships SET status = 'revoked', revoked_at = ? WHERE tenant_id = ? AND user_id = ?")
+    .bind(new Date().toISOString(), player.tenant.id, player.user!.id).run();
+  expect([401, 403]).toContain((await request("draws/receipt", "POST", body)).status);
+  expect(await snapshot()).toEqual(committed);
 });

@@ -149,8 +149,14 @@ pure reducer plus a small sessionStorage helper, covered by
 `tests/unit/draw-studio-state.test.ts`. Persisted records are scoped to
 environment, account, Bot and pool, and contain only the operation key, exact
 payload, status and timestamps — never the receipt, card or balance. A record
-from another environment/account/Bot is removed on mount. A deliberate
-"Open another" is the only reset that discards a known receipt.
+from another environment/account/Bot is removed on mount. The operation stays
+in this tab after reveal so inspecting a copy, Back, Forward and reload can
+return to the same opening. Once the server confirms the draw, the browser
+uses `POST /api/v1/draws/receipt` with the original key and body. The server
+checks the current player, scope, Bot and request digest before returning the
+receipt. A missing record cannot start a new draw. “Open another” clears the
+saved operation without buying a card. Closing the tab can clear session storage.
+The collection still holds the copy.
 
 Refreshing the preview while an operation is unconfirmed never rebinds the
 key. If the revision, distribution or price changed, the client keeps the

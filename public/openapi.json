@@ -328,7 +328,8 @@
                 "type": "object",
                 "required": [
                   "pool",
-                  "expectedRevision"
+                  "expectedRevision",
+                  "expectedDistribution"
                 ],
                 "properties": {
                   "pool": {
@@ -340,6 +341,11 @@
                   },
                   "channelKey": {
                     "type": "string"
+                  },
+                  "expectedDistribution": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 128
                   }
                 }
               },
@@ -347,7 +353,8 @@
                 "draw": {
                   "value": {
                     "pool": "cabinet-draw",
-                    "expectedRevision": 1
+                    "expectedRevision": 1,
+                    "expectedDistribution": "fingerprint-from-preview"
                   }
                 }
               }
@@ -359,6 +366,72 @@
             "description": "Draw receipt with instance_id, serial, balance_after and random_commitment"
           },
           "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/draws/receipt": {
+      "post": {
+        "tags": [
+          "Player"
+        ],
+        "summary": "Recover an existing opening without drawing",
+        "description": "Send the original request and idempotency key. The signed-in actor, Bot and body must match. Missing receipts never create an opening.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "pool",
+                  "expectedRevision",
+                  "expectedDistribution"
+                ],
+                "properties": {
+                  "pool": {
+                    "type": "string"
+                  },
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "channelKey": {
+                    "type": "string"
+                  },
+                  "expectedDistribution": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 128
+                  }
+                }
+              },
+              "examples": {
+                "draw": {
+                  "value": {
+                    "pool": "cabinet-draw",
+                    "expectedRevision": 1,
+                    "expectedDistribution": "fingerprint-from-preview"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Draw receipt with instance_id, serial, balance_after and random_commitment"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
             "$ref": "#/components/responses/Error"
           }
         }

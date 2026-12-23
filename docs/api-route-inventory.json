@@ -1,5 +1,5 @@
 {
-  "route_count": 206,
+  "route_count": 207,
   "direct_route_count": 23,
   "routes": [
     {
@@ -836,6 +836,26 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/draws/receipt",
+      "guards": [
+        "requireScope"
+      ],
+      "auth_only": [
+        "playerWrite"
+      ],
+      "scopes": [
+        "draw:execute"
+      ],
+      "roles": [],
+      "schema": "drawRequest",
+      "calls": [
+        "installationScopeFor",
+        "readDrawReceipt"
+      ],
+      "studio_alias": false
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/draws",
       "guards": [
         "requireScope"
@@ -847,13 +867,8 @@
         "draw:execute"
       ],
       "roles": [],
-      "schema": "{ pool:string, expectedRevision:number, expectedDistribution:string, channelKey?:string, installationId?:string, channelId?:string }",
+      "schema": "drawRequest",
       "calls": [
-        "max",
-        "min",
-        "positive",
-        "int",
-        "optional",
         "installationScopeFor",
         "executeDraw",
         "poolScopeFromDiscord"

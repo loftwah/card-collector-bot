@@ -49,6 +49,7 @@ import {
 import {
   createPool,
   executeDraw,
+  readDrawReceipt,
   getPoolDetail,
   getPoolPreview,
   listPools,
@@ -237,6 +238,15 @@ import {
   npcTradeOffers,
   previewNpcTrade,
 } from "../modules/npc-trades";
+
+const drawRequest = z.object({
+  pool: z.string().min(1).max(80),
+  expectedRevision: z.number().int().positive(),
+  expectedDistribution: z.string().min(16).max(128),
+  channelKey: z.string().max(80).optional(),
+  installationId: z.string().max(80).optional(),
+  channelId: z.string().max(40).optional(),
+});
 
 const idSchema = z.string().min(3).max(80);
 const cardBody = z.object({
@@ -1107,20 +1117,20 @@ export async function routeApi(request: Request, ctx: Ctx, path: string): Promis
     const idempotency = await idempotencyInput(request, body);
     return json(await claimDailyReward(ctx, idempotency));
   }
+  if (segments.length === 2 && segments[0] === "draws" && segments[1] === "receipt" && method === "POST") {
+    playerWrite(ctx);
+    requireScope(ctx, "draw:execute");
+    const body = await readJson(request, drawRequest);
+    const scope = await installationScopeFor(ctx, body.installationId ?? null, body.channelId ?? null);
+    if (scope?.emptyReason) throw new ApiError(403, "discord_scope_empty", scope.emptyReason);
+    const receipt = await readDrawReceipt(ctx, await idempotencyInput(request, body));
+    if (!receipt) throw new ApiError(404, "receipt_missing", "Check your collection for this opening.");
+    return json(receipt);
+  }
   if (segments.length === 1 && segments[0] === "draws" && method === "POST") {
     playerWrite(ctx);
     requireScope(ctx, "draw:execute");
-    const body = await readJson(
-      request,
-      z.object({
-        pool: z.string().min(1).max(80),
-        expectedRevision: z.number().int().positive(),
-        expectedDistribution: z.string().min(16).max(128),
-        channelKey: z.string().max(80).optional(),
-        installationId: z.string().max(80).optional(),
-        channelId: z.string().max(40).optional(),
-      }),
-    );
+    const body = await readJson(request, drawRequest);
     const idempotency = await idempotencyInput(request, body);
     const scope = await installationScopeFor(
       ctx,

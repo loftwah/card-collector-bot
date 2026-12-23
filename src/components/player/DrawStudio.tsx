@@ -594,7 +594,8 @@ export default function DrawStudio({
       }, 20_000);
 
       try {
-        const data = await api<DrawReceipt>("/api/v1/draws", {
+        const path = operation.status === "committed" ? "/api/v1/draws/receipt" : "/api/v1/draws";
+        const data = await api<DrawReceipt>(path, {
           method: "POST",
           body: operationBody(operation),
           idempotencyKey: operation.key,
@@ -980,13 +981,12 @@ export default function DrawStudio({
   }, [state.phase.status]);
 
   useEffect(() => {
-    if (state.phase.status === "revealed") {
-      removePersistedOperation(state.phase.operation);
-    }
+    // Keep the operation through inspection, Back and reload. Open another
+    // clears it explicitly. The card itself never goes into web storage.
     if (state.phase.status !== "committed" && state.phase.status !== "revealed") {
       clearRevealTimer();
     }
-  }, [state.phase, clearRevealTimer, removePersistedOperation]);
+  }, [state.phase, clearRevealTimer]);
 
   useEffect(() => {
     document.querySelectorAll<HTMLElement>("[data-foil-balance]").forEach((node) => {
@@ -1346,9 +1346,9 @@ export default function DrawStudio({
             >
               <p className="font-semibold">Checking whether this opening completed…</p>
               <p className="mt-1 text-sm">
-                We are replaying the original request with its saved operation key. If the receipt
-                exists, it is returned unchanged; if the request never arrived, that same approved
-                opening completes once. It cannot reroll the card, change the price or debit twice.
+                {state.phase.operation.status === "committed"
+                  ? "Looking up your receipt. No new card will be drawn."
+                  : "If the first request never arrived, your original opening will finish now. You only pay once."}
               </p>
             </div>
           ) : null}

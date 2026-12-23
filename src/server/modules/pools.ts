@@ -354,22 +354,11 @@ export async function getPoolPreview(
   };
 }
 
-export async function executeDraw(
-  ctx: Ctx,
-  input: {
-    pool: string;
-    expectedRevision: number;
-    /** The exact distribution fingerprint returned by the preview the player approved. */
-    expectedDistribution: string;
-    channelKey?: string;
-    /** Server-scoped predicate shared by preview and commit. */
-    scope?: PoolScope;
-    idempotency: IdempotencyInput;
-  },
-) {
+/** Receipt lookup cannot create a draw, even when the original row is unavailable. */
+export async function readDrawReceipt(ctx: Ctx, idempotency: IdempotencyInput) {
   const user = ctx.user;
-  if (!user) throw new ApiError(401, "authentication_required", "Sign in to draw.");
-  const replay = await findIdempotent(ctx, "draw.execute", input.idempotency);
+  if (!user) throw new ApiError(401, "authentication_required", "Sign in to see your opening.");
+  const replay = await findIdempotent(ctx, "draw.execute", idempotency);
   if (replay) {
     // The stored receipt is the transaction-time record. The current balance
     // may have moved since then (another tab, mission or grant), so expose it
@@ -385,6 +374,26 @@ export async function executeDraw(
       current_balance: current?.balance ?? storedBalance,
     };
   }
+  return null;
+}
+
+export async function executeDraw(
+  ctx: Ctx,
+  input: {
+    pool: string;
+    expectedRevision: number;
+    /** The exact distribution fingerprint returned by the preview the player approved. */
+    expectedDistribution: string;
+    channelKey?: string;
+    /** Server-scoped predicate shared by preview and commit. */
+    scope?: PoolScope;
+    idempotency: IdempotencyInput;
+  },
+) {
+  const user = ctx.user;
+  if (!user) throw new ApiError(401, "authentication_required", "Sign in to draw.");
+  const replay = await readDrawReceipt(ctx, input.idempotency);
+  if (replay) return replay;
   const preview = await getPoolPreview(ctx, input.pool, input.channelKey, {
     scope: input.scope,
   });
