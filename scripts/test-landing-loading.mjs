@@ -2,20 +2,22 @@
 /** Rendered landing-image loading, failure and no-JavaScript checks.
  * Uses the running local Worker and intercepts only public image bytes with a
  * tracked synthetic card back. It does not change the catalogue or wallet. */
+import { managedFixture } from "./lib/fixture.mjs";
+import {checkCabinet} from "./lib/cabinet-proof.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { chromium } from "@playwright/test";
 
-const baseURL = process.env.FOILBURY_URL ?? "http://localhost:5173";
+const baseURL = await managedFixture(import.meta.filename);
 const image = fs.readFileSync("public/brand/card-back.webp");
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
 const cardSelector = ".hero-card-frame";
 async function fulfil(route) {
   if (!/\/media\/(render|derivative)\//.test(new URL(route.request().url()).pathname))
     return route.continue();
   return route.fulfill({ status: 200, contentType: "image/webp", body: image });
 }
-try {
+async function checkLanding() {
   const context = await browser.newContext({
     baseURL,
     viewport: { width: 390, height: 844 },
@@ -33,6 +35,11 @@ try {
   await page.goto("/", { waitUntil: "domcontentloaded" });
   const frames = page.locator(cardSelector);
   const count = await frames.count();
+  if (!count && await page.locator(".home-artwork img").count()) {
+    release();
+    await context.close();
+    return checkCabinet(browser, baseURL);
+  }
   assert.ok(count > 0, "The local public fixture must include at least one hero card.");
   const geometry = () =>
     frames.evaluateAll((nodes) =>
@@ -162,6 +169,9 @@ try {
     );
     await noJs.close();
   }
+}
+try {
+  await checkLanding();
 } finally {
   await browser.close();
 }

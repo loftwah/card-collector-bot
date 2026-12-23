@@ -3,18 +3,19 @@
  * Privacy acceptance across anonymous, member, public-showcase and media
  * surfaces. This is intentionally an HTTP/browser test, not a schema check.
  */
+import { managedFixture } from "./lib/fixture.mjs";
 import { chromium } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 
-const baseURL = process.env.FOILBURY_URL ?? "http://localhost:5173";
-const evidence = path.join(".foilbury", "evidence");
+const baseURL = await managedFixture(import.meta.filename);
+const evidence = process.env.FOILBURY_CHECK_DIR ?? path.join(".foilbury", "evidence");
 fs.mkdirSync(evidence, { recursive: true });
 const results = [];
 const pass = (name, detail = "") => { results.push({ name, status: "PASS", detail }); console.log(`PASS ${name}${detail ? ` · ${detail}` : ""}`); };
 const fail = (name, error) => { results.push({ name, status: "FAIL", detail: String(error?.message ?? error) }); console.error(`FAIL ${name} · ${error?.message ?? error}`); };
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
 const anonymousContext = await browser.newContext({ baseURL });
 const anonymous = await anonymousContext.newPage();
 

@@ -8,13 +8,14 @@
  *
  *   FOILBURY_URL=http://localhost:5173 node scripts/test-product-qa.mjs
  */
+import { managedFixture } from "./lib/fixture.mjs";
 import { chromium } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import fs from "node:fs";
 import path from "node:path";
 
-const baseURL = process.env.FOILBURY_URL ?? "http://localhost:5173";
-const evidenceDir = path.join(".foilbury", "evidence", "product-qa");
+const baseURL = await managedFixture(import.meta.filename);
+const evidenceDir = process.env.FOILBURY_CHECK_DIR ?? path.join(".foilbury", "evidence", "product-qa");
 fs.mkdirSync(evidenceDir, { recursive: true });
 
 const results = [];
@@ -39,7 +40,7 @@ async function failOnThrow(name, fn) {
   }
 }
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
 let expectingFailure = false;
 const consoleErrors = [];
 const pageErrors = [];

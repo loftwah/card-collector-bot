@@ -11,14 +11,15 @@
  * Evidence contains member-only content and is written under .foilbury/
  * (gitignored), never docs/evidence.
  */
+import { managedFixture } from "./lib/fixture.mjs";
 import { chromium } from "@playwright/test";
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-const baseURL = process.env.FOILBURY_URL ?? "http://localhost:5173";
-const evidence = path.join(".foilbury", "evidence");
+const baseURL = await managedFixture(import.meta.filename);
+const evidence = process.env.FOILBURY_CHECK_DIR ?? path.join(".foilbury", "evidence");
 fs.mkdirSync(evidence, { recursive: true });
 const results = [];
 const pass = (name, detail = "") => { results.push({ name, status: "PASS", detail }); console.log(`PASS ${name}${detail ? ` · ${detail}` : ""}`); };
@@ -29,7 +30,7 @@ const cardSlug = `album-card-${stamp}`;
 const cardName = `Album Proof ${stamp}`;
 const collectionName = `Album Proof World ${stamp}`;
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
 function fieldControl(page, label) {
   return page.locator("label").filter({ has: page.locator(".label", { hasText: label }) }).locator("input, select, textarea").last();
 }

@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // Run only against a disposable, provider-free local fixture.
+import { managedFixture } from "./lib/fixture.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
-const base = process.env.FOILBURY_URL ?? "http://127.0.0.1:5173";
+const base = await managedFixture(import.meta.filename);
 const target = new URL(base);
 assert.ok(
   target.protocol === "http:" &&
@@ -48,9 +49,9 @@ assert.ok(
   "Providers must be disabled",
 );
 const evidence = fs.mkdtempSync(
-  path.join(fs.mkdirSync(".foilbury/tmp", { recursive: true }) || ".foilbury/tmp", "cabinet-zoom-"),
+  path.join(process.env.FOILBURY_CHECK_DIR || fs.mkdirSync(".foilbury/tmp", { recursive: true }) || ".foilbury/tmp", "cabinet-zoom-"),
 );
-const browser = await chromium.launch();
+const browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
 try {
   const loginContext = await browser.newContext({ baseURL: base });
   assert.equal(

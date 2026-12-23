@@ -23,12 +23,10 @@ Two agent grants are created: an owner grant with all scopes and a player grant 
 
 ## Choose a local check
 
-For a headless edit, use a disposable, funded fixture. Clear `FOILBURY_URL`,
-`FOILBURY_AGENT_TOKEN` and the two `CF_ACCESS_CLIENT_*` overrides.
+For a headless edit, use a disposable, funded fixture. Set `FOILBURY_URL` to the loopback address of the disposable fixture. The agent and local acceptance checks use port 5173. Clear `FOILBURY_AGENT_TOKEN` and both `CF_ACCESS_CLIENT_*` overrides. Use a fresh setup for authenticator enrolment. The test leaves existing credentials alone.
 `pnpm test:agent --draft-only` creates, revises and archives a draft.
 The full `pnpm test:agent` also spends local
-fixture currency on one draw and checks the retry. It updates the local
-evidence report. For a Discord retry alone, run
+fixture currency on one draw and checks the retry. Routine checks retain a local receipt. Full local acceptance retains its evidence report. For a Discord retry alone, run
 `pnpm test:workers tests/workers/discord-recovery.test.ts`. The signed test
 transport exercises lost receipts without posting to a channel.
 

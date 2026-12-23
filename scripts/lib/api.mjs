@@ -24,7 +24,9 @@ export function agentToken(kind = process.env.FOILBURY_AGENT ?? "owner") {
 }
 
 export async function ensureServer() {
-  await startDevServer(5173);
+  // A selected fixture has an existing owner. Never launch a second
+  // listener on the default port for requests to another address.
+  if (!process.env.FOILBURY_URL) await startDevServer(5173);
 }
 
 /** A dev server can briefly reload after a build or file change. Retry only transport failures. */

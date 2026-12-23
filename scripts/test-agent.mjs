@@ -7,15 +7,16 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { apiJson, agentToken } from "./lib/api.mjs";
 
-import { requireLocalFixture } from "./lib/fixture.mjs";
+import { managedFixture, requireLocalFixture } from "./lib/fixture.mjs";
 
 const root = process.cwd();
 const draftOnly = process.argv.includes("--draft-only");
 if (process.argv.slice(2).some((arg) => arg !== "--draft-only")) {
   throw new Error("Usage: pnpm test:agent [--draft-only]");
 }
+await managedFixture(import.meta.filename);
 await requireLocalFixture();
-const evidenceDir = path.join(root, "docs/evidence");
+const evidenceDir = process.env.FOILBURY_ACCEPTANCE === '1' ? path.join(root, "docs/evidence") : process.env.FOILBURY_CHECK_DIR;
 fs.mkdirSync(evidenceDir, { recursive: true });
 const report = { testedAt: new Date().toISOString(), revision: revision(), checks: [] };
 
@@ -146,7 +147,7 @@ try {
   }
   record("Agent token scan", "test-agent report scan", "neither local grant appears in the report");
   fs.writeFileSync(path.join(evidenceDir, "agent-interface.json"), JSON.stringify(report, null, 2) + "\n");
-  console.log(JSON.stringify({ ok: true, checks: report.checks.length, evidence: "docs/evidence/agent-interface.json" }, null, 2));
+  console.log(JSON.stringify({ ok: true, checks: report.checks.length, evidence: process.env.FOILBURY_ACCEPTANCE === "1" ? "docs/evidence/agent-interface.json" : "routine receipt" }, null, 2));
 } catch (error) {
   console.error(`test:agent failed: ${error instanceof Error ? error.message : String(error)}`);
   process.exit(1);

@@ -2,14 +2,18 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
-import { ensureServer, BASE_URL } from "./lib/api.mjs";
+import { BASE_URL } from "./lib/api.mjs";
+import { fixtureOrigin, requireLocalFixture } from "./lib/fixture.mjs";
+
+fixtureOrigin();
+await requireLocalFixture();
 
 const root = process.cwd();
 const started = new Date().toISOString();
 const checks = [];
 const evidenceDir = path.join(root, "docs/evidence");
 fs.mkdirSync(evidenceDir, { recursive: true });
-await ensureServer();
+
 
 function revision() {
   try {
@@ -68,9 +72,13 @@ function localQuery(sql) {
 try {
   run("Types and automated tests", "pnpm", ["check"]);
   run("Unit and Workers integration tests", "pnpm", ["test"]);
-  run("Browser end-to-end", "pnpm", ["test:e2e"]);
-  run("CLI and real MCP client", "pnpm", ["test:agent"]);
-  run("Persistence across server restart", process.execPath, ["scripts/test-persistence.mjs", "--json"]);
+  const browserCheck = run("Browser end-to-end", "pnpm", ["test:e2e"], { env: { FOILBURY_ACCEPTANCE: "1" } });
+  const agentCheck = run("CLI and real MCP client", "pnpm", ["test:agent"], { env: { FOILBURY_ACCEPTANCE: "1" } });
+  if (browserCheck.status !== 0 || agentCheck.status !== 0) throw new Error("Current browser and agent evidence required");
+  const persistence = run("Isolated persistence across server restart", process.execPath, ["scripts/owned-check.mjs", "test-persistence", "--json"]);
+  if (persistence.status !== 0) throw new Error("Isolated restart failed");
+  const persisted = parseJson(persistence.stdout, "isolated persistence");
+  fs.writeFileSync(path.join(evidenceDir, "persistence.json"), JSON.stringify(persisted, null, 2) + "\n");
   run("Production build", "pnpm", ["build"]);
   run("Admin webhook test command (no send)", process.execPath, ["scripts/test-admin-webhook.mjs"]);
 
@@ -119,7 +127,7 @@ try {
     privateMediaAuthorisation: e2e.checks.some((check) => check.name === "Private media authorisation" && check.result === "passed"),
     ownerAgentAdmin: agent.checks.some((check) => check.name === "MCP owner write" && check.result === "draft"),
     playerSameInventory: agent.checks.some((check) => check.name === "MCP shared state" && check.result.includes("→")),
-    rewardsAndDrawsPersist: (() => { try { const p = JSON.parse(fs.readFileSync(path.join(evidenceDir, "persistence.json"), "utf8")); return p.ok ? "inventory ids, balances, ledger counts and set progress matched across a full server stop/start" : "persistence comparison failed"; } catch { return "persistence evidence missing"; } })(),
+    rewardsAndDrawsPersist: (() => { try { const p = JSON.parse(fs.readFileSync(path.join(evidenceDir, "persistence.json"), "utf8")); return p.ok ? "synthetic inventory IDs, balances, ledger counts and set progress matched after an isolated server restart" : "persistence comparison failed"; } catch { return "persistence evidence missing"; } })(),
     concurrencyAndIdempotency: "workers/draws.test.ts: concurrent draws, replay, stale revision, empty pool; generation plan/submit refusal tested",
     contentMerge: "workers/catalogue.test.ts: editions, variants, instances, aliases and set membership merge; source retired",
     topicPolicies: "workers/draws.test.ts and browser route: community policy and player preference narrow actual odds; empty pool never charges",

@@ -1,16 +1,17 @@
 #!/usr/bin/env node
+import { managedFixture } from "./lib/fixture.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
 import { ensureServer, apiJson, agentToken } from "./lib/api.mjs";
 
-const baseURL = process.env.FOILBURY_URL ?? "http://localhost:5173";
-const evidence = path.join(process.cwd(), "docs/evidence");
+const baseURL = await managedFixture(import.meta.filename);
+const evidence = process.env.FOILBURY_ACCEPTANCE === '1' ? path.join(process.cwd(), "docs/evidence") : process.env.FOILBURY_CHECK_DIR;
 fs.mkdirSync(evidence, { recursive: true });
 await ensureServer();
 
-const browser = await chromium.launch({ channel: "chrome", headless: true });
+const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--mute-audio"] });
 const report = { testedAt: new Date().toISOString(), baseURL, checks: [], consoleErrors: [], screenshots: [] };
 const fail = (name, error) => {
   report.checks.push({ name, result: "failed", error: error instanceof Error ? error.message : String(error) });
@@ -298,7 +299,7 @@ try {
   report.checks.push({ name: "Console errors", result: "passed", evidence: "none" });
   fs.writeFileSync(path.join(evidence, "e2e.json"), JSON.stringify(report, null, 2) + "\n");
   await browser.close();
-  console.log(JSON.stringify({ ok: true, checks: report.checks.length, screenshots: report.screenshots.length, evidence: "docs/evidence/e2e.json" }, null, 2));
+  console.log(JSON.stringify({ ok: true, checks: report.checks.length, screenshots: report.screenshots.length, evidence: process.env.FOILBURY_ACCEPTANCE === "1" ? "docs/evidence/e2e.json" : "routine receipt" }, null, 2));
 } catch (error) {
   report.checks.push({ name: "E2E run", result: "failed", error: error instanceof Error ? error.stack : String(error) });
   fs.writeFileSync(path.join(evidence, "e2e.json"), JSON.stringify(report, null, 2) + "\n");

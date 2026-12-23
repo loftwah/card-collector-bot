@@ -4,21 +4,22 @@
  * Bot creation, scoped team invitation and a denied Platform Administration
  * attempt. Uses only an ordinary account; no Super Admin session leaks in.
  */
+import { managedFixture } from "./lib/fixture.mjs";
 import { chromium } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 
-const baseURL = process.env.FOILBURY_URL ?? "http://localhost:5173";
+const baseURL = await managedFixture(import.meta.filename);
 const stamp = Date.now();
 const creatorEmail = `creator+${stamp}@example.com`;
 const collaboratorEmail = `collaborator+${stamp}@example.com`;
-const evidence = path.join("docs", "evidence");
+const evidence = process.env.FOILBURY_CHECK_DIR ?? path.join("docs", "evidence");
 fs.mkdirSync(evidence, { recursive: true });
 const results = [];
 const pass = (name, detail = "") => { results.push({ name, status: "PASS", detail }); console.log(`PASS ${name}${detail ? ` · ${detail}` : ""}`); };
 const fail = (name, error) => { results.push({ name, status: "FAIL", detail: String(error?.message ?? error) }); console.error(`FAIL ${name} · ${error?.message ?? error}`); };
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
 const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 1000 } });
 const page = await context.newPage();
 const errors = [];

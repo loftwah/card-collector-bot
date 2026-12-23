@@ -4,13 +4,14 @@
  * desktop/mobile, light/dark, reduced motion, 200% zoom and axe contrast/focus
  * checks. Screenshots are sanitised; no cookies or tokens are saved.
  */
+import { managedFixture } from "./lib/fixture.mjs";
 import { chromium } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import fs from "node:fs";
 import path from "node:path";
 
-const baseURL = process.env.FOILBURY_URL ?? "http://localhost:5173";
-const evidence = path.join("docs", "evidence");
+const baseURL = await managedFixture(import.meta.filename);
+const evidence = process.env.FOILBURY_CHECK_DIR ?? path.join("docs", "evidence");
 fs.mkdirSync(evidence, { recursive: true });
 const results = [];
 const pass = (name, detail = "") => { results.push({ name, status: "PASS", detail }); console.log(`PASS ${name}${detail ? ` · ${detail}` : ""}`); };
@@ -33,7 +34,7 @@ async function audit(page, name, screenshotName) {
   pass(`${name}: axe + overflow`, `${axe.violations.length} total axe findings, none serious/critical`);
 }
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
 try {
   for (const scheme of ["light", "dark"]) {
     const anon = await browser.newContext({ baseURL, viewport: { width: 1440, height: 1000 }, colorScheme: scheme });

@@ -7,17 +7,18 @@
  * NPC lounge. Local fixture rows created by this run are removed in `finally`;
  * no human or production record is touched.
  */
+import { managedFixture } from "./lib/fixture.mjs";
 import { chromium } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-const baseURL = process.env.FOILBURY_URL ?? "http://localhost:5173";
+const baseURL = await managedFixture(import.meta.filename);
 if (!["localhost", "127.0.0.1", "::1"].includes(new URL(baseURL).hostname)) {
   console.error("Refusing to run NPC acceptance against a non-local origin.");
   process.exit(2);
 }
-const evidence = path.join("docs", "evidence");
+const evidence = process.env.FOILBURY_CHECK_DIR ?? path.join("docs", "evidence");
 fs.mkdirSync(evidence, { recursive: true });
 const results = [];
 const pass = (name, detail = "") => { results.push({ name, status: "PASS", detail }); console.log(`PASS ${name}${detail ? ` · ${detail}` : ""}`); };
@@ -29,7 +30,7 @@ function d1(sql) {
   return execFileSync("pnpm", ["exec", "wrangler", "d1", "execute", "foilbury-local", "--local", "--json", "--command", sql], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 }
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
 const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 1000 } });
 const page = await context.newPage();
 const consoleErrors = [];

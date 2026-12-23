@@ -11,13 +11,14 @@
  * It refuses to run against a non-loopback origin. The human native-console
  * Access session remains a separate, explicitly recorded gate.
  */
+import { managedFixture } from "./lib/fixture.mjs";
 import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 
-const baseURL = process.env.FOILBURY_URL ?? "http://localhost:5173";
+const baseURL = await managedFixture(import.meta.filename);
 const host = new URL(baseURL).hostname;
 if (!["localhost", "127.0.0.1", "::1"].includes(host)) {
   console.error("Refusing to run EmDash acceptance against a non-local origin.");
@@ -28,7 +29,7 @@ if (process.env.FOILBURY_ENV === "production") {
   process.exit(2);
 }
 
-const evidenceRoot = path.join(".foilbury", "evidence");
+const evidenceRoot = process.env.FOILBURY_CHECK_DIR ?? path.join(".foilbury", "evidence");
 fs.mkdirSync(evidenceRoot, { recursive: true });
 const evidence = fs.mkdtempSync(path.join(evidenceRoot, "emdash-editorial-"));
 const results = [];
@@ -57,7 +58,7 @@ const tokenId = `tok_emdash_accept_${Date.now()}`;
 const slug = `editorial-roundtrip-${Date.now()}`;
 let createdId = null;
 let scheduledId = null;
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 let tokenCreated = false;
 

@@ -11,14 +11,15 @@
  *
  *   node scripts/test-artwork-editor.mjs
  */
+import { managedFixture } from "./lib/fixture.mjs";
 import { chromium } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const baseURL = process.env.FOILBURY_URL ?? "http://localhost:5173";
-const outDir = path.join(".foilbury", "evidence", "artwork-editor");
+const baseURL = await managedFixture(import.meta.filename);
+const outDir = process.env.FOILBURY_CHECK_DIR ?? path.join(".foilbury", "evidence", "artwork-editor");
 fs.mkdirSync(outDir, { recursive: true });
 const slug = `quality-editor-${Date.now()}`;
 const results = [];
@@ -118,7 +119,7 @@ const secretRow = JSON.parse(
 if (!secretRow)
   throw new Error("Owner TOTP is not configured; cannot exercise the strong-auth recovery path.");
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
 const context = await browser.newContext({
   baseURL,
   viewport: { width: 1440, height: 1000 },

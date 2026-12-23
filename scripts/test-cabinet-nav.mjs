@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Local synthetic fixture only: never authenticate or mutate production.
+import { managedFixture } from "./lib/fixture.mjs";
 import { chromium } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-const base = process.env.FOILBURY_URL ?? "http://localhost:5173";
+const base = await managedFixture(import.meta.filename);
 const target = new URL(base);
 assert.ok(
   target.protocol === "http:" &&
@@ -18,9 +19,9 @@ assert.ok(
   "Local fixture origin required",
 );
 const evidence = fs.mkdtempSync(
-  path.join(fs.mkdirSync(".foilbury/tmp", { recursive: true }) || ".foilbury/tmp", "cabinet-nav-"),
+  path.join(process.env.FOILBURY_CHECK_DIR || fs.mkdirSync(".foilbury/tmp", { recursive: true }) || ".foilbury/tmp", "cabinet-nav-"),
 );
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
 try {
   for (const [label, width, height, zoom, js] of [
     ["phone", 390, 844, 1, true],
