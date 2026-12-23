@@ -5,7 +5,8 @@ Foilbury is a local-first collectible-card cabinet. The public site, player coll
 ## Setup
 
 ```sh
-pnpm install
+pnpm install --frozen-lockfile
+pnpm run doctor --toolchain-only
 pnpm setup:local
 pnpm run doctor
 pnpm dev
@@ -149,3 +150,24 @@ Operational pickers use `GET /api/v1/admin/people`, which returns names and Bot 
 - 409 `idempotency_conflict`: a different body used an existing key; use a new key only for a genuinely new operation.
 - Failed render job: inspect `pnpm foilbury jobs list --status failed` and Worker logs. Retry up to the job's durable retry limit.
 - Backup: use the same local fixture settings on port 5173 for `pnpm backup`. Restore into an isolated local target with `pnpm restore`; never use a production target during local review.
+
+## Cloudflare tools
+
+Use the local package manager and the versions in `package.json`. The short doctor checks both engine ranges, the installed Wrangler pin and lockfile presence. It does not start a server or query D1. Full doctor checks loopback and local state. A configured provider is still unverified until exercised.
+
+| Question | Authority and action |
+| --- | --- |
+| Which target? | `wrangler.jsonc` owns foilbury-local. `wrangler.production.jsonc` owns foilbury. Check Worker, D1, R2 and routes in the selected config. |
+| Which Access application? | Read the repo [Cloudflare One skill](../.agents/skills/cloudflare-one/SKILL.md) and match name, domain and type in `scripts/configure-cloudflare-access.mjs`. Its default plan reads remote state. Only separately authorised changes may use `--apply`. |
+| Which release? | Use the repo [Wrangler skill](../.agents/skills/wrangler/SKILL.md) and `scripts/deploy-production.mjs`. Keep the clean current main check, remote D1 migration parity, exact artifact, version, rollback and affected live journey. |
+| Which decision? | Record the issue, revision, file and symbol alongside the observation. Recheck the symbol and tests after a move or change. A stale line number or digest cannot remove an owner constraint. |
+
+For a bounded cross-check with an authorised account already selected, verify the account explicitly before using the optional cf CLI. It defaults to remote and ignores Wrangler's project account. For the platform UI, one read is enough when exactly one record matches.
+
+```sh
+cf zero-trust access applications list --domain foilbury.loftwah.com/platform-admin --exact --page 1 --per-page 20
+```
+
+Keep the reply private. Stop on missing, ambiguous or incomplete results. Inspect the [pagination metadata](https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/applications/methods/list/) before any broader comparison. Use the existing plan if cf is unavailable. Neither route grants a Foilbury role or proves a signed-in user journey. The CLI does not replace Wrangler for this project.
+
+If the client reports no skills, open the linked files directly. Check `skills-lock.json` and the repository copy before accepting a global duplicate. Review source and changes during a deliberate update. Preserve local configuration. Foilbury's MCP server supports authorised product operations. Routine toolchain checks need no account, MCP session or memory service.
