@@ -28,8 +28,11 @@ export async function requestMagicLink(
   // Layered abuse limits. The per-address and service ceilings bound delivery
   // and cost; the per-client bucket comes from a trusted, privacy-preserving
   // network identity, never from the request correlation ID.
-  await checkRateLimit(ctx.db, `magic:email:${await sha256Hex(email)}`, 5, 900);
+  // An intermediary can only add a restriction. Always charge the normal
+  // client bucket too. Check these before allocating another address row.
+  if (ctx.workerSubrequest) await checkRateLimit(ctx.db, "magic:workers", 20, 900);
   await checkRateLimit(ctx.db, `magic:client:${ctx.clientKey}`, 20, 900);
+  await checkRateLimit(ctx.db, `magic:email:${await sha256Hex(email)}`, 5, 900);
 
   const account = await findUserByEmail(ctx.db, email);
   // Synthetic game actors have no mailbox and no human sign-in path.
@@ -84,6 +87,7 @@ export async function requestMagicLink(
       .bind(nowIso(), id)
       .run()
       .catch(() => undefined);
+    console.warn({ event: "magic_link_delivery_failed" });
     throw new ApiError(503, "email_delivery_failed", "The sign-in email could not be sent. Try again shortly.");
   }
   await ctx.db
@@ -323,7 +327,7 @@ export async function pruneMagicLinks(db: D1Database): Promise<void> {
 /**
  * Rate-limit rows are one row per keyed bucket. Expired windows are removed on
  * the existing cron so long-lived deployments do not accumulate per-address
- * keys indefinitely. No raw address is stored: only keyed HMAC buckets. */
+ * keys indefinitely. Magic-link keys use network HMACs and email digests. */
 export async function pruneRateLimits(db: D1Database): Promise<void> {
   const cutoff = Math.floor(Date.now() / 1000) - 86400;
   await db.prepare("DELETE FROM fb_rate_limits WHERE window_start < ?").bind(cutoff).run();

@@ -73,6 +73,8 @@ export interface Ctx {
    * forwarding header. Correlation IDs stay separate in `requestId`.
    */
   clientKey: string;
+  /** Subrequests also share a limit because same-zone Workers can set x-real-ip. */
+  workerSubrequest?: boolean;
   tenant: Tenant;
   user: CurrentUser | null;
   actor: Actor;
@@ -301,6 +303,7 @@ export async function buildContext(
     config,
     requestId,
     clientKey,
+    workerSubrequest: isWorkerSubrequest(request, config),
     tenant,
     user,
     actor,
@@ -334,6 +337,10 @@ export async function trustedClientKey(
       : null;
   const raw = edgeAddress || "local-caller";
   return hmacHex(config.sessionSecret || "foilbury-local-rate-limit", raw);
+}
+
+export function isWorkerSubrequest(request: Request, config: RuntimeConfig): boolean {
+  return config.environment !== "local" && request.headers.has("cf-worker");
 }
 
 export async function resolveSession(
@@ -880,7 +887,15 @@ export async function checkRateLimit(
     windowStart,
     windowStart,
   );
-  if ((row?.count ?? 0) > limit) {
-    throw new ApiError(429, "rate_limited", "Too many attempts. Try again shortly.");
+  if (!row) throw new ApiError(503, "limit_unavailable", "Try again shortly.");
+  if (row.count > limit) {
+    const seconds = Math.max(1, Math.min(windowSeconds, row.window_start + windowSeconds - now));
+    // At most one diagnostic per shared bucket per window. Never emit the key.
+    if (row.count === limit + 1 && key.startsWith("magic:")) {
+      const scope = key.startsWith("magic:client:") ? "client"
+        : key === "magic:service" ? "service" : key === "magic:workers" ? "workers" : "address";
+      console.warn({ event: "magic_link_limited", scope });
+    }
+    throw new ApiError(429, "rate_limited", "Too many attempts. Try again shortly.", { retry_after_seconds: seconds });
   }
 }

@@ -62,6 +62,7 @@
     "crons": ["*/5 * * * *"]
   },
   "observability": {
+    "redact_query_string": true,
     "enabled": true,
     "traces": {
       "enabled": true,

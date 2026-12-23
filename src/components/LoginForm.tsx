@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { startAuthentication } from "@simplewebauthn/browser";
 import { ArrowRight, Fingerprint, KeyRound, Loader2, Mail, ShieldCheck } from "lucide-react";
-import { api, describeError } from "@/lib/client";
+import { api, ApiClientError, describeError } from "@/lib/client";
 import { Button } from "./ui/button";
 import { Field, Input } from "./ui/input";
 
@@ -59,7 +59,14 @@ export default function LoginForm({
         : "If that address can use Foilbury, a one-use sign-in link is on its way. It expires in 15 minutes.");
       if (result.dev_token) setDevLink(`/auth/email/verify?token=${encodeURIComponent(result.dev_token)}`);
     } catch (cause) {
-      setError(describeError(cause));
+      const seconds = cause instanceof ApiClientError && cause.status === 429
+        ? cause.details?.retry_after_seconds : undefined;
+      if (typeof seconds === "number" && Number.isInteger(seconds) && seconds > 0 && seconds <= 900) {
+        const retryAt = new Date(Date.now() + seconds * 1000).toLocaleTimeString();
+        setError(`Too many email requests. Try again at ${retryAt} or use your passkey.`);
+      } else {
+        setError(describeError(cause));
+      }
     } finally {
       setBusy("");
     }

@@ -112,16 +112,19 @@ export async function replayOrThrow(ctx: Ctx, operation: string, input: Idempote
 
 export function apiErrorResponse(error: unknown, requestId: string): Response {
   if (error instanceof ApiError) {
+    const seconds = error.details?.retry_after_seconds;
     return json(
       { error: { code: error.code, message: error.message, details: error.details }, request_id: requestId },
       error.status,
+      error.status === 429 && typeof seconds === "number" && Number.isSafeInteger(seconds) && seconds > 0
+        ? { "retry-after": String(seconds) } : undefined,
     );
   }
   console.error(
     JSON.stringify({
       level: "error",
-      request_id: requestId,
-      message: error instanceof Error ? error.message : "Unexpected error",
+      event: "api_internal_error",
+      request_id: /^[a-f0-9]{16,32}(?:-[A-Z]{3})?$/i.test(requestId) ? requestId : undefined,
     }),
   );
   return json(
