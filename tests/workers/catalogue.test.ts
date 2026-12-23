@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createCard, getCard, listCards, listSets, mergeCards, publishCatalogue, publishSet, replaceSetMembership, setCardStatus } from "../../src/server/modules/catalogue";
 import { commitImport } from "../../src/server/modules/imports";
 import { bootstrap, ctxFor, fixturePool, makeInstance, runtime } from "./helpers";
@@ -226,5 +226,34 @@ describe("card merging", () => {
     const sourceStatus = await runtime.DB.prepare("SELECT status, archived_at FROM fb_card_definitions WHERE id = ?").bind(fixture.cardId).first<{ status: string; archived_at: string | null }>();
     expect(sourceStatus?.status).toBe("retired");
     expect(sourceStatus?.archived_at).toBeTruthy();
+  });
+});
+
+it("keeps published faces distinct and fails closed on an interrupted shared read", async () => {
+  await bootstrap();
+  const owner = await ctxFor("cabinet", "owner@foilbury.local");
+  const fixture = await fixturePool(owner);
+  await publishCatalogue(owner);
+  const read = async () => (await listCards(owner, { publicOnly: true }))[0]!.editions[0]!.variants[0]!;
+  expect((await read()).back_render_url).toBeNull();
+  await runtime.DB.prepare(
+    `INSERT INTO fb_variant_back_renders
+       (id, tenant_id, variant_id, recipe_id, asset_id, width, height, sha256, status, created_at)
+     SELECT 'br_catalogue', tenant_id, variant_id, recipe_id, 'ast_test_subject', width, height, sha256, status, created_at
+     FROM fb_variant_renders WHERE variant_id = ?`,
+  ).bind(fixture.variantId).run();
+  const prepare = owner.db.prepare.bind(owner.db);
+  const intercept = vi.spyOn(owner.db, "prepare").mockImplementation((sql) => {
+    if (sql.includes("fb_variant_back_renders")) throw new DOMException("Read interrupted", "AbortError");
+    return prepare(sql);
+  });
+  try {
+    await expect(read()).rejects.toMatchObject({ name: "AbortError" });
+  } finally {
+    intercept.mockRestore();
+  }
+  expect(await read()).toMatchObject({
+    render_url: "/media/render/ast_test_render",
+    back_render_url: "/media/back/ast_test_subject",
   });
 });

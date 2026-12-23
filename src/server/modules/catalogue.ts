@@ -355,33 +355,27 @@ async function hydrateCards(ctx: Ctx, rows: CardRow[], includeAi = true): Promis
     ),
   );
   const variantIds = variants.map((variant) => variant.id);
-  const renders = await inChunks<{
+  // Both faces use the same published variant IDs. Keep chunks sequential
+  // and share the bound parameters so a full chunk still costs 81 bindings.
+  const faces = await inChunks<{
+    face: "front" | "back";
     variant_id: string;
     asset_id: string;
-    public_url: string;
     status: string;
-  }>(variantIds, (chunk) =>
-    all(
+  }>(variantIds, (chunk) => {
+    const published = `tenant_id = ?1 AND variant_id IN (${chunk.map((_, i) => "?" + (i + 2)).join(",")}) AND status = 'published'`;
+    return all(
       ctx.db,
-      `SELECT variant_id, asset_id, public_url, status FROM fb_variant_renders
-        WHERE tenant_id = ? AND variant_id IN (${chunk.map(() => "?").join(",")}) AND status = 'published'`,
+      `SELECT 'front' AS face, variant_id, asset_id, status FROM fb_variant_renders WHERE ${published}
+       UNION ALL
+       SELECT 'back' AS face, variant_id, asset_id, status FROM fb_variant_back_renders WHERE ${published}`,
       ctx.tenant.id,
       ...chunk,
-    ),
-  );
+    );
+  });
+  const renders = faces.filter((row) => row.face === "front");
   const renderMap = new Map(renders.map((render) => [render.variant_id, render]));
-  const backRenders = await inChunks<{ variant_id: string; asset_id: string }>(
-    variantIds,
-    (chunk) =>
-      all(
-        ctx.db,
-        `SELECT variant_id, asset_id FROM fb_variant_back_renders
-          WHERE tenant_id = ? AND variant_id IN (${chunk.map(() => "?").join(",")}) AND status = 'published'`,
-        ctx.tenant.id,
-        ...chunk,
-      ),
-  );
-  const backMap = new Map(backRenders.map((render) => [render.variant_id, render]));
+  const backMap = new Map(faces.filter((row) => row.face === "back").map((row) => [row.variant_id, row]));
   const derivativeRows = await inChunks<{
     id: string;
     source_asset_id: string;
