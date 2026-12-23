@@ -22,6 +22,10 @@ if (!backupDir || !fs.existsSync(path.join(backupDir, "manifest.json"))) {
   process.exit(1);
 }
 const manifest = JSON.parse(fs.readFileSync(path.join(backupDir, "manifest.json"), "utf8"));
+if (manifest.format !== "foilbury-local-backup" || manifest.version !== 1) {
+  console.error("restore failed: expected a version 1 Foilbury local backup.");
+  process.exit(1);
+}
 const target = path.join(root, ".foilbury/restore", new Date().toISOString().replace(/[:.]/g, "").replace("Z", "Z"));
 if (fs.existsSync(target)) {
   console.error("restore failed: isolated target already exists; refusing to overwrite.");

@@ -3,7 +3,20 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { apiJson, agentToken, ensureServer, fetchWithRetry, BASE_URL } from "./lib/api.mjs";
+import { agentToken, fetchWithRetry } from "./lib/api.mjs";
+
+import { origin, requireLocalFixture } from "./lib/fixture.mjs";
+
+await requireLocalFixture();
+
+async function localRead(route) {
+  const response = await fetchWithRetry(`${origin}${route}`, {
+    redirect: "error",
+    headers: { authorization: `Bearer ${agentToken("owner")}` },
+  });
+  if (!response.ok) throw new Error(`Local backup read failed: HTTP ${response.status}`);
+  return response;
+}
 
 const root = process.cwd();
 const json = process.argv.includes("--json");
@@ -32,9 +45,8 @@ function writeSecret(file, data) {
 }
 
 try {
-  await ensureServer();
-  const manifestInfo = await apiJson("/api/v1/admin/backup/manifest");
-  const assets = await apiJson("/api/v1/admin/assets");
+  const manifestInfo = await (await localRead("/api/v1/admin/backup/manifest")).json();
+  const assets = await (await localRead("/api/v1/admin/assets")).json();
   const tableJson = JSON.parse(wrangler(["d1", "execute", "DB", "--local", "--command", "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name", "--json"]));
   const tables = (tableJson[0]?.results ?? []).map((row) => row.name).filter((name) => name.startsWith("fb_"));
   const tableArgs = tables.flatMap((table) => ["--table", table]);
@@ -53,8 +65,7 @@ try {
   fs.mkdirSync(assetDir, { recursive: true, mode: 0o700 });
   const files = [];
   for (const asset of assets.items) {
-    const response = await fetchWithRetry(`${BASE_URL}/api/v1/admin/assets/${asset.id}/bytes`, { headers: { authorization: `Bearer ${agentToken("owner")}` } });
-    if (!response.ok) throw new Error(`Could not back up asset ${asset.id}: HTTP ${response.status}`);
+    const response = await localRead(`/api/v1/admin/assets/${encodeURIComponent(asset.id)}/bytes`);
     const bytes = Buffer.from(await response.arrayBuffer());
     const digest = hash(bytes);
     if (asset.sha256 && digest !== asset.sha256) throw new Error(`Asset checksum mismatch for ${asset.id}`);

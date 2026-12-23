@@ -20,6 +20,21 @@ Setup writes `.dev.vars`, `.foilbury/local-credentials.json` and `.foilbury/agen
 
 Two agent grants are created: an owner grant with all scopes and a player grant with player scopes only. Agent tokens are hashed at rest. The bearer token is readable once from `.foilbury/agents.json` for local use; never commit it, log it or paste it into a prompt.
 
+## Choose a local check
+
+For a headless edit, use a disposable, funded fixture. Clear `FOILBURY_URL`,
+`FOILBURY_AGENT_TOKEN` and the two `CF_ACCESS_CLIENT_*` overrides.
+`pnpm test:agent --draft-only` creates, revises and archives a draft.
+The full `pnpm test:agent` also spends local
+fixture currency on one draw and checks the retry. It updates the local
+evidence report. For a Discord retry alone, run
+`pnpm test:workers tests/workers/discord-recovery.test.ts`. The signed test
+transport exercises lost receipts without posting to a channel.
+
+For a proposed role change, report the tenant, current grant and requested
+scope to the owner. Stop before granting access until explicitly authorised.
+A local owner token does not authorise a production change.
+
 ## Checks and release budget
 
 Routine testing and release share a 120-second ceiling. Run the smallest check
@@ -133,4 +148,4 @@ Operational pickers use `GET /api/v1/admin/people`, which returns names and Bot 
 - 409 `stale_pool_revision`: inspect the pool again, then draw with the new revision.
 - 409 `idempotency_conflict`: a different body used an existing key; use a new key only for a genuinely new operation.
 - Failed render job: inspect `pnpm foilbury jobs list --status failed` and Worker logs. Retry up to the job's durable retry limit.
-- Backup: `pnpm backup`. Restore into an isolated local target with `pnpm restore`; never use a production target during local review.
+- Backup: use the same local fixture settings on port 5173 for `pnpm backup`. Restore into an isolated local target with `pnpm restore`; never use a production target during local review.

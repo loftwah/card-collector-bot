@@ -5,10 +5,16 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { apiJson, ensureServer, agentToken } from "./lib/api.mjs";
+import { apiJson, agentToken } from "./lib/api.mjs";
+
+import { requireLocalFixture } from "./lib/fixture.mjs";
 
 const root = process.cwd();
-await ensureServer();
+const draftOnly = process.argv.includes("--draft-only");
+if (process.argv.slice(2).some((arg) => arg !== "--draft-only")) {
+  throw new Error("Usage: pnpm test:agent [--draft-only]");
+}
+await requireLocalFixture();
 const evidenceDir = path.join(root, "docs/evidence");
 fs.mkdirSync(evidenceDir, { recursive: true });
 const report = { testedAt: new Date().toISOString(), revision: revision(), checks: [] };
@@ -57,6 +63,8 @@ try {
   const status = await call(owner, "foilbury_status");
   record("MCP status", "foilbury_status", status.configured ? "configured" : "not configured", { environment: status.environment, discord: status.discord, email: status.email, generation: status.generation });
   const who = await call(owner, "foilbury_whoami");
+  assert.equal(who.user.role, "owner");
+  assert.equal(who.tenant.slug, "cabinet");
   record("MCP owner identity", "foilbury_whoami", who.user.role, { email: who.user.email, tenant: who.tenant.slug, scopes: who.scopes });
 
   const cards = await call(owner, "foilbury_catalogue_list", { limit: 3 });
@@ -70,12 +78,28 @@ try {
     description: "A temporary draft created by the real MCP client during local acceptance. It is archived immediately.",
   });
   record("MCP owner write", "foilbury_content_create", created.card.status, { slug, cardId: created.card.id });
-  await apiJson(`/api/v1/admin/cards/${created.card.id}`, { method: "DELETE", token: agentToken("owner") });
-  record("MCP owner cleanup", "DELETE /api/v1/admin/cards/{id}", "archived", { slug });
+  try {
+    assert.equal(created.card.status, "draft");
+    const updated = await call(owner, "foilbury_content_update", {
+      id: created.card.id, expectedVersion: created.card.version, subtitle: "Agent proof revision",
+    });
+    assert.equal(updated.card.subtitle, "Agent proof revision");
+    assert.equal(updated.card.status, "draft");
+    assert.equal(updated.card.version, created.card.version + 1);
+    record("MCP draft update", "foilbury_content_update", "revised without publishing", { slug });
+  } finally {
+    await apiJson(`/api/v1/admin/cards/${created.card.id}`, { method: "DELETE", token: agentToken("owner") });
+    record("MCP owner cleanup", "DELETE /api/v1/admin/cards/{id}", "archived", { slug });
+  }
 
   const ops = await call(owner, "foilbury_ops_status");
   record("MCP operations", "foilbury_ops_status", "read", { cards: ops.counts.cards, variants: ops.counts.variants, activeRelease: ops.release?.version ?? null });
   await owner.close();
+
+  if (draftOnly) {
+    console.log(JSON.stringify({ ok: true, scope: "draft", checks: report.checks.map(({ name }) => name) }));
+    process.exit(0);
+  }
 
   const player = await mcpClient("player");
   const playerWho = await call(player, "foilbury_whoami");
@@ -116,12 +140,14 @@ try {
   record("CLI pool odds", "pnpm foilbury pools show cabinet-draw --json", `${cliPreview.eligible_count} eligible · revision ${cliPreview.revision}`);
   record("CLI inventory", "pnpm foilbury inventory --as player --json", `${cliInventory.items.length} cards`);
 
-  report.checks.push({ name: "Secrets scan", command: "test-agent report scan", result: "no bearer tokens or secret values included", evidence: { tokenLeak: false } });
+  const serialized = JSON.stringify(report);
+  for (const role of ["player", "owner"]) {
+    if (serialized.includes(agentToken(role))) throw new Error("Refusing to save a report containing a fixture credential.");
+  }
+  record("Agent token scan", "test-agent report scan", "neither local grant appears in the report");
   fs.writeFileSync(path.join(evidenceDir, "agent-interface.json"), JSON.stringify(report, null, 2) + "\n");
   console.log(JSON.stringify({ ok: true, checks: report.checks.length, evidence: "docs/evidence/agent-interface.json" }, null, 2));
 } catch (error) {
-  report.checks.push({ name: "Agent proof", command: "test-agent", result: "failed", evidence: { error: error instanceof Error ? error.message : String(error) } });
-  fs.writeFileSync(path.join(evidenceDir, "agent-interface.json"), JSON.stringify(report, null, 2) + "\n");
   console.error(`test:agent failed: ${error instanceof Error ? error.message : String(error)}`);
   process.exit(1);
 }
