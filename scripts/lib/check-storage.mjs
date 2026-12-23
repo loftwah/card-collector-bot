@@ -119,15 +119,29 @@ export function groupExists(pid) {
     throw error;
   }
 }
-export function identity(pid) {
-  validPid(pid);
+function processExists(pid) {
   try {
     process.kill(pid, 0);
+    return true;
   } catch (error) {
-    if (error.code === "ESRCH") return null;
+    if (error.code === "ESRCH") return false;
     throw error;
   }
-  return read("ps", ["-p", String(pid), "-o", "lstart="]);
+}
+
+export function identity(pid) {
+  validPid(pid);
+  if (!processExists(pid)) return null;
+  try {
+    const started = read("ps", ["-p", String(pid), "-o", "lstart="]);
+    if (!started) throw new Error("Missing process start time");
+    return started;
+  } catch (error) {
+    // A draining child may have exited while ps was starting. A failed
+    // lookup alone never proves it is safe to release a reservation.
+    if (!processExists(pid)) return null;
+    throw error;
+  }
 }
 
 export function storage(root = join(homedir(), ".foilbury-checks")) {

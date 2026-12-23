@@ -5,7 +5,7 @@ import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { admission, storage, groupExists } from "../../scripts/lib/check-storage.mjs";
+import { admission, storage, groupExists, identity } from "../../scripts/lib/check-storage.mjs";
 import { run } from "../../scripts/owned-check.mjs";
 
 const GiB = 1024 ** 3;
@@ -179,4 +179,16 @@ test("local test targets require explicit loopback selection without remote cred
     assert.throws(() => fixtureOrigin({ FOILBURY_URL, [key]: "fixture" }));
   assert.throws(() => fixtureOrigin({ FOILBURY_URL, FOILBURY_ENV: "production" }));
   assert.equal(fixtureOrigin({ FOILBURY_URL }), FOILBURY_URL);
+});
+
+test("a failed ps lookup only confirms exit after ESRCH", (t) => {
+  const pid = 2147483647;
+  const probe = t.mock.method(process, "kill", () => true);
+  assert.throws(() => identity(pid));
+  assert.equal(probe.mock.callCount(), 2);
+  probe.mock.mockImplementationOnce(() => {
+    throw Object.assign(new Error("gone"), { code: "ESRCH" });
+  }, 3);
+  assert.equal(identity(pid), null);
+  assert.deepEqual(probe.mock.calls.map((call) => call.arguments), Array(4).fill([pid, 0]));
 });
