@@ -15,7 +15,7 @@ Foilbury is a collectible-card cabinet. A player claims a free allowance, opens 
 ## Current product surface
 
 - Public showcase landing page and catalogue for approved Loftwah-owned project content only.
-- Collecting is invitation-only in production. An operator acting on Dean’s approval provisions the person’s account and active membership, then adds their stable account ID to `FOILBURY_PREVIEW_USER_IDS` in `wrangler.production.jsonc` through the normal release. A Bot team invitation grants only Bot-scoped permissions to an approved account. The existing demo service identity uses a named, scoped API credential.
+- Collecting is invitation-only in production. An operator acting on Dean’s approval provisions the person’s account and active membership, then adds their stable account ID to `FOILBURY_PREVIEW_USER_IDS` in `cloudflare.config.ts` and the matching `wrangler.production.jsonc` inventory. This changes admission. Review the planned change against the active version before release. The routine release refuses unexplained differences. A Bot team invitation grants only Bot-scoped permissions to an approved account. The existing demo service identity uses a named, scoped API credential.
 - Explicit viewing audiences: public showcase, members, private. Global, published and public are separate dimensions.
 - Member album with collection browsing, front/back and on-demand 3D card inspection.
 - Versioned achievements shared by web, Discord and the reward ledger.
