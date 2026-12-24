@@ -212,6 +212,62 @@ describe("HTTP API dispatch boundaries", () => {
     expect(await read()).toBe(401);
   });
 
+  it("keeps expired cards reserved and the outbox untouched until maintenance is authorised", async () => {
+    const owner = await ctxFor("cabinet", "owner@foilbury.local");
+    const player = await ctxFor("cabinet", "player@foilbury.local");
+    const pool = await fixturePool(owner);
+    const trade = await createTrade(owner, {
+      recipientId: player.user!.id,
+      proposerInstanceIds: [await makeInstance(owner, owner.user!.id, pool, "OPS-1")],
+      recipientInstanceIds: [await makeInstance(player, player.user!.id, pool, "OPS-2")],
+    });
+    await runtime.DB.batch([
+      runtime.DB.prepare("UPDATE fb_trades SET expires_at='2020-01-01' WHERE id=?").bind(trade.id),
+      runtime.DB.prepare(
+        "INSERT INTO fb_outbox (id, tenant_id, topic, payload_json, status, attempts, available_at, created_at) VALUES ('ops', ?, 'render.completed', '{}', 'pending', 0, '2020-01-01', '2020-01-01')",
+      ).bind(owner.tenant.id),
+    ]);
+    const operator = async (scopes: string[]) => {
+      const grant = await createAgentGrant(owner, {
+        agentName: "maintenance",
+        representedUserId: owner.user!.id,
+        scopes,
+        expiresInDays: 1,
+      });
+      return async (path: string, method = "POST") => {
+        const request = new Request("http://localhost:5173/api/v1/" + path, {
+          method,
+          headers: { authorization: "Bearer " + grant.token },
+        });
+        return (await ALL({ request, params: { path } } as unknown as APIContext)).status;
+      };
+    };
+    const snapshot = () => runtime.DB.prepare(
+      "SELECT (SELECT status FROM fb_trades WHERE id=?) AS trade, (SELECT COUNT(*) FROM fb_card_instances WHERE reserved_for=?) AS reserved, (SELECT status FROM fb_outbox WHERE id='ops') AS outbox, (SELECT COUNT(*) FROM fb_notification_deliveries WHERE outbox_id='ops') AS notices",
+    ).bind(trade.id, trade.id).first();
+    const reader = await operator(["ops:read"]);
+    expect(await reader("ops/status", "GET")).toBe(200);
+    const original = await snapshot();
+    expect(original).toMatchObject({ trade: "open", reserved: 2, outbox: "pending", notices: 0 });
+    const denied = async (call: typeof reader) => {
+      expect.soft(await call("trades/expire")).toBe(403);
+      expect.soft(await call("admin/outbox/process")).toBe(403);
+      expect(await snapshot()).toEqual(original);
+    };
+    await denied(reader);
+    await denied(await operator(["ops:maintain"]));
+    const maintain = await operator(["ops:read", "ops:maintain"]);
+    const role = (name: string) =>
+      runtime.DB.prepare("UPDATE fb_memberships SET role=? WHERE tenant_id=? AND user_id=?")
+        .bind(name, owner.tenant.id, owner.user!.id).run();
+    await role("player");
+    await denied(maintain);
+    await role("owner");
+    expect(await maintain("trades/expire")).toBe(200);
+    expect(await maintain("admin/outbox/process")).toBe(200);
+    expect(await snapshot()).toMatchObject({ trade: "expired", reserved: 0, outbox: "delivered", notices: 1 });
+  });
+
   it("enforces the directory scope for agent HTTP requests", async () => {
     const owner = await ctxFor("cabinet", "owner@foilbury.local");
     const player = await ctxFor("cabinet", "player@foilbury.local");

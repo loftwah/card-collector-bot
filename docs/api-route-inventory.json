@@ -1063,10 +1063,14 @@
       "method": "POST",
       "path": "/api/v1/trades/expire",
       "guards": [
-        "ensureOps"
+        "ensureOps",
+        "requireScope",
+        "ensureStepUp"
       ],
       "auth_only": [],
-      "scopes": [],
+      "scopes": [
+        "ops:maintain"
+      ],
       "roles": [],
       "schema": null,
       "calls": [
@@ -2928,10 +2932,14 @@
       "method": "POST",
       "path": "/api/v1/admin/outbox/process",
       "guards": [
-        "ensureOps"
+        "ensureOps",
+        "requireScope",
+        "ensureStepUp"
       ],
       "auth_only": [],
-      "scopes": [],
+      "scopes": [
+        "ops:maintain"
+      ],
       "roles": [],
       "schema": null,
       "calls": [

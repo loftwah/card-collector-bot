@@ -48,6 +48,10 @@ budget](TEST_RELEASE_BUDGET.md).
 
 Use `/login` for Discord, a one-use email link, a passkey, or the explicit loopback-only development sign-in. The bootstrap password is a legacy fallback, not the normal journey. The development sign-in is enabled only by `FOILBURY_LOCAL_MODE=true` and `FOILBURY_DEV_LOGIN=true`, and rejects non-loopback requests. Set `FOILBURY_DEV_LOGIN=false` to revoke it.
 
+## Operator grants
+
+Start with `ops:read` for status. Releasing expired reservations and processing the local outbox also require `ops:maintain`. The represented member must still be this Bot’s owner, editor or economy admin. A human operator needs recent strong authentication. Existing grants keep their current scopes. A denied maintenance request leaves waiting work alone. Check the represented role and request a separately authorised maintenance grant only if the task needs one.
+
 ## CLI
 
 ```sh

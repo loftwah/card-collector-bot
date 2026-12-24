@@ -28,6 +28,7 @@ export const ALL_SCOPES = [
   "recycle:write",
   "settings:write",
   "ops:read",
+  "ops:maintain",
   "npc:read",
   "npc:write",
 ] as const;

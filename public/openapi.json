@@ -1391,13 +1391,24 @@
         }
       }
     },
+    "/api/v1/trades/expire": {
+      "post": {
+        "tags": ["Operations"],
+        "summary": "Release cards from expired trades in this Bot",
+        "description": "Bot operators only. Agents need ops:read and ops:maintain. A person needs recent strong authentication.",
+        "responses": {
+          "200": { "description": "Number of expired trades" },
+          "403": { "description": "Missing scope, role or authentication strength" }
+        }
+      }
+    },
     "/api/v1/admin/outbox/process": {
       "post": {
         "tags": [
           "Operations"
         ],
         "summary": "Drain the local outbox",
-        "description": "Never sends Discord or email. Local render/trade/gift receipts are marked delivered; external topics are suppressed for a future adapter.",
+        "description": "Bot operators only. Agents need ops:read and ops:maintain. A person needs recent strong authentication. Local receipts are marked delivered and external delivery stays off.",
         "responses": {
           "200": {
             "description": "Processed counts"
