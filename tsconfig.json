@@ -10,6 +10,12 @@
     "strictNullChecks": true,
     "noUncheckedIndexedAccess": true
   },
-  "include": [".astro/types.d.ts", "src/**/*", "*.config.*", "scripts/**/*.mjs"],
+  "include": [
+    ".astro/types.d.ts",
+    "src/**/*",
+    "*.config.*",
+    "scripts/**/*.mjs",
+    "./.cloudflare/types/index.d.ts"
+  ],
   "exclude": ["dist", "node_modules", "tests", "mcp"]
 }

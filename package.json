@@ -102,10 +102,11 @@
     "demo:mastery": "node scripts/demo-mastery.mjs",
     "test:missions": "vitest run --config vitest.workers.config.ts tests/workers/missions.test.ts",
     "test:acceptance-runner": "node --test tests/scripts/assisted-acceptance.test.mjs",
-    "content:incremental-plan": "node scripts/content/incremental-plan.mjs"
+    "content:incremental-plan": "node scripts/content/incremental-plan.mjs",
+    "generate-types": "cf workers types"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "14.4.11",
+    "@astrojs/cloudflare": "15.0.0",
     "@astrojs/react": "7.1.11",
     "@cloudflare/kumo": "2.6.0",
     "@emdash-cms/cloudflare": "1.4.0",
@@ -149,6 +150,7 @@
   "devDependencies": {
     "@astrojs/check": "0.9.12",
     "@axe-core/playwright": "4.14.1",
+    "@cloudflare/vite-plugin": "2.2.3",
     "@cloudflare/vitest-plugin": "1.13.2",
     "@cloudflare/workers-types": "5.20261217.1",
     "@emnapi/runtime": "1.11.3",
@@ -162,6 +164,7 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.4.0",
+    "cf": "1.4.0",
     "dotenv": "18.0.10",
     "prettier": "3.10.3",
     "prettier-plugin-astro": "1.1.2",

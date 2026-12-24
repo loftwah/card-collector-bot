@@ -4,7 +4,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { inspectBundle, artifactManifest } from "../../scripts/lib/release-artifact.mjs";
+import {
+  inspectBundle,
+  artifactManifest,
+  bundleDir,
+  metadataName,
+} from "../../scripts/lib/release-artifact.mjs";
 import { contentHashForFiles, workingTreeHash } from "../../scripts/lib/source-identity.mjs";
 import { resolveRollback } from "../../scripts/lib/routine-release.mjs";
 
@@ -12,9 +17,10 @@ const TREE = "a".repeat(64);
 const SHA = "b".repeat(40);
 
 test("binds the emitted artifact and the complete deployed set to its exact source and bytes", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "foilbury-artifact-"));
-  const serverDir = path.join(dir, "server");
-  const clientDir = path.join(dir, "client", "assets");
+  const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), "foilbury-artifact-"));
+  const dir = path.join(baseDir, "v1");
+  const serverDir = path.join(dir, bundleDir);
+  const clientDir = path.join(dir, "workers/default/assets");
   fs.mkdirSync(serverDir, { recursive: true });
   fs.mkdirSync(clientDir, { recursive: true });
   const entry = path.join(serverDir, "entry.mjs");
@@ -29,10 +35,10 @@ test("binds the emitted artifact and the complete deployed set to its exact sour
     source_sha: SHA,
     source_tree_hash: TREE,
     source_content_hash: "e".repeat(64),
-    bundle: { file: "dist/server/entry.mjs", sha256, bytes },
+    bundle: { file: ".cloudflare/output/v1/workers/default/bundle/entry.mjs", sha256, bytes },
     artifact: manifest,
   };
-  fs.writeFileSync(path.join(serverDir, "build-meta.json"), JSON.stringify(meta));
+  fs.writeFileSync(path.join(dir, metadataName), JSON.stringify(meta));
   try {
     const result = inspectBundle({
       treeHash: TREE,
@@ -42,6 +48,19 @@ test("binds the emitted artifact and the complete deployed set to its exact sour
     });
     assert.equal(result.sha256, sha256);
     assert.equal(result.artifact.file_count, 3);
+
+    const privateFile = path.join(clientDir, ".dev.vars.production");
+    fs.writeFileSync(privateFile, "fake");
+    assert.throws(() => artifactManifest(dir), /Private environment/);
+    fs.rmSync(privateFile);
+
+    const config = path.join(dir, "config.json");
+    fs.writeFileSync(config, "{}");
+    assert.throws(
+      () => inspectBundle({ treeHash: TREE, contentHash: "e".repeat(64), sha: SHA, distDir: dir }),
+      /deployed module\/asset set does not match/,
+    );
+    fs.rmSync(config);
 
     // A changed chunk or client asset must fail even when entry.mjs is intact.
     fs.writeFileSync(path.join(serverDir, "chunk.mjs"), "export const chunk = 2;\n");
@@ -72,19 +91,19 @@ test("binds the emitted artifact and the complete deployed set to its exact sour
 
     fs.writeFileSync(entry, "// stale build\n");
     const staleMeta = { ...meta, source_tree_hash: "c".repeat(64) };
-    fs.writeFileSync(path.join(serverDir, "build-meta.json"), JSON.stringify(staleMeta));
+    fs.writeFileSync(path.join(dir, metadataName), JSON.stringify(staleMeta));
     assert.throws(
       () => inspectBundle({ treeHash: TREE, contentHash: "e".repeat(64), sha: SHA, distDir: dir }),
       /built from tree/,
     );
 
-    fs.rmSync(path.join(serverDir, "build-meta.json"));
+    fs.rmSync(path.join(dir, metadataName));
     assert.throws(
       () => inspectBundle({ treeHash: TREE, contentHash: "e".repeat(64), sha: SHA, distDir: dir }),
       /No build-meta.json/,
     );
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(baseDir, { recursive: true, force: true });
   }
 });
 
@@ -107,5 +126,6 @@ test("refuses an unreadable or versionless rollback target", () => {
   // The deploy gate runs before upload, so the newest deployment is the
   // version currently serving production and the correct immediate rollback.
   assert.equal(rollback.version_id, "11111111-1111-1111-1111-111111111111");
-  assert.match(rollback.command, /^wrangler rollback 11111111/);
+  assert.match(rollback.command, /^pnpm exec cf workers deployments create --worker foilbury/);
+  assert.ok(rollback.command.includes(rollback.version_id));
 });

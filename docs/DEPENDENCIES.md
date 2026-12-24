@@ -2,7 +2,7 @@
 
 [Issue 123](https://github.com/loftwah/card-collector-bot/issues/123) tracks the release, timings and live verification. Before this change the public build was [e4dc3d1](https://github.com/loftwah/card-collector-bot/commit/e4dc3d16b577a2e1e36069e0c072ce09f9e5aff9) on Worker `365eb201-b8db-4782-8be5-05872e3fd576`. The [deployed lock](https://github.com/loftwah/card-collector-bot/blob/e4dc3d16b577a2e1e36069e0c072ce09f9e5aff9/pnpm-lock.yaml) and [replacement lock](../pnpm-lock.yaml) list every transitive resolution, including platform variants. The single [package](../package.json) pins direct versions exactly.
 
-Use Node 22.24.0 and pnpm 10.34.10. These are the latest patches within the existing engine ranges. Node 26.15.1 and pnpm 12.30.1 are outside those ranges. The Foilbury maintainer should test a new LTS line and installer together in a separate checkout before changing the ceilings. Check the install script allowlist, overrides, local SQLite runner, offline install and Wrangler release path. Keep Worker compatibility at 2026-11-01 in both configurations until the binding and runtime changes have their own compatibility check.
+Use Node 22.24.0 and pnpm 10.34.10. These are the latest patches within the existing engine ranges. Node 26.15.1 and pnpm 12.30.1 are outside those ranges. The Foilbury maintainer should test a new LTS line and installer together in a separate checkout before changing the ceilings. Check the install script allowlist, overrides, local SQLite runner, offline install and cf release path. Keep Worker compatibility at 2026-11-01 in both configurations until the binding and runtime changes have their own compatibility check.
 
 ## Security and compatibility
 
@@ -12,7 +12,7 @@ The production audit previously reported one critical, five high, ten moderate a
 
 The maintainer should revisit these limits before the next upgrade.
 
-- [Cloudflare adapter 15](https://github.com/withastro/astro/releases/tag/%40astrojs%2Fcloudflare%4015.0.0) refused startup with Wrangler configuration. Retain 14.4.11 until a reviewed configuration migration preserves Worker bindings, the artifact path and release identity checks.
+- [Cloudflare adapter 15](https://github.com/withastro/astro/releases/tag/%40astrojs%2Fcloudflare%4015.0.0) required the [cf configuration migration](https://github.com/loftwah/card-collector-bot/issues/191). The earlier table below predates cf 1.4.0, adapter 15.0.0 and Cloudflare Vite plugin 2.2.3. Use the current lockfile and [release guide](AGENT_GUIDE.md#cloudflare-tools).
 - [EmDash 1.5](https://github.com/emdash-cms/emdash/releases/tag/emdash%401.5.0) includes migration 095. [1.8](https://github.com/emdash-cms/emdash/releases/tag/emdash%401.8.0) adds migration 101 affecting owner verification. Keep both EmDash packages at 1.4.0 and Kumo at the exact required peer 2.6.0 until the owner approves a migration window and rollback plan.
 - Astro check 0.9.12 accepts TypeScript 5 or 6. Wait for a 7-compatible peer. Its Astro compiler bridge needs the stable emnapi runtime matching core 1.11.3. The automatically selected 2.x beta failed before checking any files.
 

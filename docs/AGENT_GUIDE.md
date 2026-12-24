@@ -159,21 +159,29 @@ Operational pickers use `GET /api/v1/admin/people`, which returns names and Bot 
 
 ## Cloudflare tools
 
-Use the local package manager and the versions in `package.json`. The short doctor checks both engine ranges, the installed Wrangler pin and lockfile presence. It does not start a server or query D1. Full doctor checks loopback and local state. A configured provider is still unverified until exercised.
+Use the local package manager and the versions in `package.json`. The short doctor checks both engine ranges, the installed cf and Wrangler pins and lockfile presence. It does not start a server or query D1. Full doctor checks loopback and local state. A configured provider is still unverified until exercised.
 
 | Question | Authority and action |
 | --- | --- |
-| Which target? | `wrangler.jsonc` owns foilbury-local. `wrangler.production.jsonc` owns foilbury. Check Worker, D1, R2 and routes in the selected config. |
+| Which target? | `cloudflare.config.ts` selects foilbury-local in development and foilbury in production. Check Worker, D1, R2 and routes in the selected config. |
 | Which Access application? | Read the repo [Cloudflare One skill](../.agents/skills/cloudflare-one/SKILL.md) and match name, domain and type in `scripts/configure-cloudflare-access.mjs`. Its default plan reads remote state. Only separately authorised changes may use `--apply`. |
-| Which release? | Use the repo [Wrangler skill](../.agents/skills/wrangler/SKILL.md) and `scripts/deploy-production.mjs`. Keep the clean current main check, remote D1 migration parity, exact artifact, version, rollback and affected live journey. |
+| Which release? | Run `pnpm deploy:production` through `scripts/deploy-production.mjs`. Keep the clean current main check, remote D1 migration parity, exact artifact, version, rollback and affected live journey. |
 | Which decision? | Record the issue, revision, file and symbol alongside the observation. Recheck the symbol and tests after a move or change. A stale line number or digest cannot remove an owner constraint. |
 
-For a bounded cross-check with an authorised account already selected, verify the account explicitly before using the optional cf CLI. It defaults to remote and ignores Wrangler's project account. For the platform UI, one read is enough when exactly one record matches.
+Use the cf-cli skill for Worker work. When it is unavailable, open [Cloudflare’s guide](https://developers.cloudflare.com/cf/agents/). Run `pnpm exec cf auth whoami` privately before a release. Confirm the existing account, sole active version and custom domain. Never substitute a Wrangler login.
+
+- `pnpm dev` runs cf in development mode with loopback and local bindings. Keep `.dev.vars` private. Run `pnpm generate-types` and `pnpm check:types` after changing bindings.
+- `pnpm build` stamps the production output in `.cloudflare/output/v1`. For an isolated rehearsal run `pnpm exec cf build --mode development`, then `pnpm exec cf deploy --mode development --prebuilt --no-provision --dry-run`. This replaces the local build output. Only the release wrapper may upload. It rebuilds once from clean main, checks the entire output and compares all bindings including secret names. Keep the receipt’s rollback command for an authorised recovery. Check the active version again before use and repeat the live journey afterwards.
+- Local D1 reads use `pnpm exec cf d1 raw DB --local --persist-to .wrangler/state --sql 'SELECT name FROM d1_migrations ORDER BY id'`. Keep the existing DB key and path. Omitting either local option can target the cloud or open a different simulation. The release reads production migration names with the exact UUID and never applies them.
+- Keep the [Wrangler exceptions](../.agents/skills/wrangler/SKILL.md). cf 1.4.0 migrations reject the established local DB key. Use `pnpm setup:local` for the pinned Wrangler migration of `migrations/`. Wrangler also provides local D1 table exports and SQL file replay, including triggers. The restore uses cf for R2 writes and binary readback in its own state directory. Expect several minutes for a full asset rehearsal.
+- Vitest and local data scripts still consume `wrangler.jsonc`. Existing maintenance commands and the production parity check need `wrangler.production.jsonc`. Keep both until their last consumers move. Neither is a deployment path.
+
+For a bounded cross-check with an authorised account already selected, verify the account explicitly before using the cf CLI. It defaults to remote and ignores Wrangler's project account. For the platform UI, one read is enough when exactly one record matches.
 
 ```sh
-cf zero-trust access applications list --domain foilbury.loftwah.com/platform-admin --exact --page 1 --per-page 20
+pnpm exec cf zero-trust access applications list --domain foilbury.loftwah.com/platform-admin --exact --page 1 --per-page 20
 ```
 
-Keep the reply private. Stop on missing, ambiguous or incomplete results. Inspect the [pagination metadata](https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/applications/methods/list/) before any broader comparison. Use the existing plan if cf is unavailable. Neither route grants a Foilbury role or proves a signed-in user journey. The CLI does not replace Wrangler for this project.
+Keep the reply private. Stop on missing, ambiguous or incomplete results. Inspect the [pagination metadata](https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/applications/methods/list/) before any broader comparison. Use the existing plan if cf is unavailable. Neither route grants a Foilbury role or proves a signed-in user journey. Use the [migration reference](https://developers.cloudflare.com/cf/wrangler/reference/) and the pinned CLI help together.
 
 If the client reports no skills, open the linked files directly. Check `skills-lock.json` and the repository copy before accepting a global duplicate. Review source and changes during a deliberate update. Preserve local configuration. Foilbury's MCP server supports authorised product operations. Routine toolchain checks need no account, MCP session or memory service.

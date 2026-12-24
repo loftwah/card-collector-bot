@@ -13,7 +13,7 @@ const migrations = await readD1Migrations("./migrations");
 export default defineConfig({
   plugins: [
     cloudflareTest({
-      main: "./dist/server/entry.mjs",
+      main: "./.cloudflare/output/v1/workers/default/bundle/entry.mjs",
       wrangler: { configPath: "./wrangler.jsonc" },
       miniflare: {
         bindings: {

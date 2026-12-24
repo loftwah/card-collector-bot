@@ -2,7 +2,7 @@
 /**
  * Production build with a source-to-artifact binding.
  *
- * `dist/server/entry.mjs` alone cannot prove which source produced it. This
+ * `.cloudflare/output/v1/workers/default/bundle/entry.mjs` alone cannot prove which source produced it. This
  * wrapper records the exact git content tree, emitted bundle hash, package
  * version and local migration set beside the artifact. The release check
  * refuses an artifact whose stamp does not match the reviewed tree.
@@ -14,12 +14,13 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { ROOT } from "./lib/local.mjs";
 import { sourceState, sha256File, workingTreeHash } from "./lib/source-identity.mjs";
-import { artifactManifest } from "./lib/release-artifact.mjs";
+import { artifactManifest, outputDir, bundleDir, metadataName } from "./lib/release-artifact.mjs";
 
 const contentBefore = workingTreeHash();
 const isolatedGroup = process.platform !== "win32";
-const build = spawn("pnpm", ["exec", "astro", "build"], {
+const build = spawn("pnpm", ["exec", "cf", "build", "--mode", "production"], {
   cwd: ROOT,
+  env: { ...process.env, FOILBURY_BUILD_SHA: sourceState().sha },
   stdio: "inherit",
   detached: isolatedGroup,
 });
@@ -39,14 +40,13 @@ process.removeListener("SIGTERM", stopBuild);
 process.removeListener("SIGINT", stopBuild);
 if (status !== 0) process.exit(status ?? 1);
 
-const server = path.join(ROOT, "dist", "server", "entry.mjs");
+const server = path.join(outputDir, bundleDir, "entry.mjs");
 if (!fs.existsSync(server)) {
-  console.error("The build completed without dist/server/entry.mjs.");
+  console.error(
+    "The build completed without .cloudflare/output/v1/workers/default/bundle/entry.mjs.",
+  );
   process.exit(1);
 }
-const leaked = path.join(ROOT, "dist", "server", ".dev.vars");
-if (fs.existsSync(leaked)) fs.rmSync(leaked, { force: true });
-
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
 const migrations = fs
   .readdirSync(path.join(ROOT, "migrations"))
@@ -70,7 +70,7 @@ const meta = {
   package_version: pkg.version,
   built_at: new Date().toISOString(),
   bundle: {
-    file: "dist/server/entry.mjs",
+    file: ".cloudflare/output/v1/workers/default/bundle/entry.mjs",
     sha256: bundleHash,
     bytes: fs.statSync(server).size,
   },
@@ -78,10 +78,7 @@ const meta = {
   migrations,
   build_nonce: crypto.randomUUID(),
 };
-fs.writeFileSync(
-  path.join(ROOT, "dist", "server", "build-meta.json"),
-  `${JSON.stringify(meta, null, 2)}\n`,
-);
+fs.writeFileSync(path.join(outputDir, metadataName), `${JSON.stringify(meta, null, 2)}\n`);
 console.log(
   JSON.stringify({
     event: "production_build",

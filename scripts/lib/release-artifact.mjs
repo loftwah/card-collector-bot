@@ -4,6 +4,10 @@ import path from "node:path";
 import { ROOT } from "./local.mjs";
 import { readJson, sha256File } from "./source-identity.mjs";
 
+export const outputDir = path.join(ROOT, ".cloudflare/output/v1");
+export const bundleDir = "workers/default/bundle";
+export const metadataName = "../foilbury-build-meta.json";
+
 const SECRET_MARKERS = [
   "FB_BOOTSTRAP_TOKEN=",
   "DISCORD_BOT_TOKEN=",
@@ -17,6 +21,7 @@ function walkFiles(directory, base = directory) {
   const files = [];
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
     const target = path.join(directory, entry.name);
+    if (entry.isSymbolicLink()) throw new Error("Linked content in the release output.");
     if (entry.isDirectory()) {
       files.push(...walkFiles(target, base));
     } else if (entry.isFile()) {
@@ -31,21 +36,13 @@ function walkFiles(directory, base = directory) {
  * are part of the release identity. Hash every file so a replaced chunk or a
  * stale asset cannot ride along with an unchanged entry bundle.
  */
-export function artifactManifest(distDir = path.join(ROOT, "dist")) {
+export function artifactManifest(distDir = outputDir) {
   const files = [];
-  for (const subtree of ["server", "client"]) {
-    const root = path.join(distDir, subtree);
-    if (!fs.existsSync(root)) continue;
-    for (const relative of walkFiles(root)) {
-      const file = path.join(root, relative);
-      const deployedPath = `${subtree}/${relative}`;
-      if (deployedPath === "server/build-meta.json") continue;
-      files.push({
-        path: deployedPath,
-        sha256: sha256File(file),
-        bytes: fs.statSync(file).size,
-      });
-    }
+  for (const relative of walkFiles(distDir)) {
+    const file = path.join(distDir, relative);
+    if (/^\.(dev\.vars|env)($|\.)/.test(path.basename(file)))
+      throw new Error("Private environment in release output.");
+    files.push({ path: relative, sha256: sha256File(file), bytes: fs.statSync(file).size });
   }
   files.sort((left, right) => left.path.localeCompare(right.path));
   const digest = crypto.createHash("sha256");
@@ -53,9 +50,11 @@ export function artifactManifest(distDir = path.join(ROOT, "dist")) {
   return { sha256: digest.digest("hex"), file_count: files.length, files };
 }
 
-export function verifyArtifactManifest(manifest, distDir = path.join(ROOT, "dist")) {
+export function verifyArtifactManifest(manifest, distDir = outputDir) {
   if (!manifest || !Array.isArray(manifest.files) || manifest.files.length === 0) {
-    throw new Error("build-meta.json has no complete deployed artifact manifest. Rebuild before releasing.");
+    throw new Error(
+      "build-meta.json has no complete deployed artifact manifest. Rebuild before releasing.",
+    );
   }
   const actual = artifactManifest(distDir);
   if (actual.sha256 !== manifest.sha256) {
@@ -84,23 +83,19 @@ export function verifyArtifactManifest(manifest, distDir = path.join(ROOT, "dist
  * directory, a replaced bundle, a changed chunk/asset or a missing build stamp
  * is a hard failure.
  */
-export function inspectBundle({
-  treeHash,
-  contentHash,
-  sha,
-  distDir = path.join(ROOT, "dist"),
-}) {
-  const server = path.join(distDir, "server", "entry.mjs");
-  const metaFile = path.join(distDir, "server", "build-meta.json");
-  if (!fs.existsSync(server)) throw new Error("No production server bundle exists. Run pnpm build.");
+export function inspectBundle({ treeHash, contentHash, sha, distDir = outputDir }) {
+  const server = path.join(distDir, bundleDir, "entry.mjs");
+  const metaFile = path.join(distDir, metadataName);
+  if (!fs.existsSync(server))
+    throw new Error("No production server bundle exists. Run pnpm build.");
   if (!fs.existsSync(metaFile)) {
     throw new Error(
       "No build-meta.json exists. Build with pnpm build so the artifact is source-bound.",
     );
   }
-  const leakedEnv = path.join(distDir, "server", ".dev.vars");
+  const leakedEnv = path.join(distDir, bundleDir, ".dev.vars");
   if (fs.existsSync(leakedEnv)) {
-    throw new Error("dist/server/.dev.vars is present. It must not be uploaded.");
+    throw new Error(".dev.vars is present. It must not be uploaded.");
   }
   const meta = readJson(metaFile);
   if (meta.source_tree_hash !== treeHash) {
@@ -148,7 +143,7 @@ export function inspectBundle({
 }
 
 function actualModuleFiles(distDir) {
-  const root = path.join(distDir, "server");
+  const root = path.join(distDir, bundleDir);
   return walkFiles(root)
     .filter((relative) => relative.endsWith(".mjs") || relative.endsWith(".js"))
     .map((relative) => path.join(root, relative));

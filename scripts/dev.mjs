@@ -6,8 +6,8 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const port = process.env.PORT ?? "5173";
 
 const child = spawn(
-  path.join(root, "node_modules/.bin/astro"),
-  ["dev", "--host", "127.0.0.1", "--port", port],
+  path.join(root, "node_modules/.bin/cf"),
+  ["dev", "--mode", "development", "--", "--host", "127.0.0.1", "--port", port],
   {
     cwd: root,
     stdio: "inherit",

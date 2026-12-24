@@ -28,6 +28,7 @@ export async function localStack({ browser = false } = {}) {
       "tsconfig.json",
       "package.json",
       "wrangler.jsonc",
+      "cloudflare.config.ts",
       "scripts/lib/local.mjs",
     ],
     { encoding: "utf8" },

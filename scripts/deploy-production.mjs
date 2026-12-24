@@ -8,6 +8,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { readVarFile } from "./lib/local.mjs";
 import { sourceState } from "./lib/source-identity.mjs";
+import { checkTarget, database, verifyBindings } from "./lib/production-config.mjs";
 import { inspectBundle } from "./lib/release-artifact.mjs";
 import {
   assertMigrationParity,
@@ -27,8 +28,7 @@ if (process.argv.length !== 2) throw new Error("Usage: pnpm deploy:production");
 const releaseStartedAt = Date.now();
 const started = performance.now();
 const signal = AbortSignal.timeout(RELEASE_BUDGET_SECONDS * 1000);
-const config = "wrangler.production.jsonc";
-const wrangler = path.resolve("node_modules/.bin/wrangler");
+const cf = path.resolve("node_modules/.bin/cf");
 const exec = promisify(execFile);
 const timings = {};
 const env = {
@@ -50,8 +50,12 @@ const elapsed = () => (performance.now() - started) / 1000;
 async function command(label, executable, args) {
   signal.throwIfAborted();
   try {
-    const { stdout } = await exec(executable, args, { env, signal, maxBuffer: 32 * 1024 * 1024 });
-    return stdout.trim();
+    const { stdout, stderr } = await exec(executable, args, {
+      env,
+      signal,
+      maxBuffer: 32 * 1024 * 1024,
+    });
+    return args[0] === "deploy" ? stdout + "\n" + stderr : stdout.trim();
   } catch (error) {
     if (signal.aborted)
       throw new Error(`${label} exceeded the ${RELEASE_BUDGET_SECONDS}s release budget.`);
@@ -72,47 +76,61 @@ async function timed(name, action) {
 }
 
 async function activeDeployment() {
-  const output = await command("Read production deployment", wrangler, [
+  const output = await command("Read production deployment", cf, [
+    "workers",
     "deployments",
     "list",
-    "--config",
-    config,
-    "--json",
+    "--worker",
+    "foilbury",
+    "--per-page",
+    "1",
   ]);
-  const deployments = JSON.parse(output.slice(output.indexOf("[")));
-  if (!Array.isArray(deployments) || !deployments.length)
+  const { deployments } = JSON.parse(output);
+  if (!Array.isArray(deployments) || deployments.length !== 1)
     throw new Error("Production deployments are unreadable.");
-  return deployments.sort((a, b) => Date.parse(b.created_on) - Date.parse(a.created_on))[0];
+  return deployments[0];
+}
+
+async function bindingsFor(deployment, sha) {
+  const id = singleServingVersion(deployment);
+  const version = JSON.parse(
+    await command("Read Worker version", cf, [
+      "workers",
+      "versions",
+      "get",
+      id,
+      "--worker",
+      "foilbury",
+    ]),
+  );
+  return verifyBindings(version, id, sha);
 }
 
 async function productionSchema() {
-  const output = await command("Read production migrations", wrangler, [
+  const output = await command("Read production migrations", cf, [
     "d1",
-    "execute",
-    "foilbury",
-    "--remote",
-    "--config",
-    config,
-    "--json",
-    "--command",
+    "raw",
+    database,
+    "--sql",
     "SELECT name FROM d1_migrations ORDER BY id;",
   ]);
-  const data = JSON.parse(output.slice(output.indexOf("[")));
+  const data = JSON.parse(output);
   if (
     !Array.isArray(data) ||
     data.length !== 1 ||
     !data[0].success ||
-    !Array.isArray(data[0].results)
-  ) {
+    data[0].results?.columns?.length !== 1 ||
+    data[0].results.columns[0] !== "name" ||
+    !Array.isArray(data[0].results.rows)
+  )
     throw new Error("Production migrations are unreadable.");
-  }
   const local = fs
     .readdirSync("migrations")
     .filter((name) => name.endsWith(".sql"))
     .sort();
   return assertMigrationParity(
     local,
-    data[0].results.map((row) => row.name),
+    data[0].results.rows.map((row) => row[0]),
   );
 }
 
@@ -170,6 +188,7 @@ const bundle = inspectBundle({
   contentHash: source.content_hash,
   sha: source.sha,
 });
+checkTarget(source.sha, await bindingsFor(current.deployment, current.build));
 if (elapsed() > RELEASE_BUDGET_SECONDS - 45) {
   throw new Error(
     `Release preparation took ${elapsed().toFixed(1)}s. The last 45s are reserved for upload and live verification.`,
@@ -182,21 +201,24 @@ let smoke = null;
 let failure = null;
 try {
   const output = await timed("deploy", () =>
-    command("Upload production Worker", wrangler, [
+    command("Upload production Worker", cf, [
       "deploy",
-      "--config",
-      config,
-      "--var",
-      `FOILBURY_BUILD_SHA:${source.sha}`,
+      "--mode",
+      "production",
+      "--worker",
+      "foilbury",
+      "--prebuilt",
+      "--no-provision",
     ]),
   );
   deployedVersion = reportedUploadVersion(output);
-  if (!deployedVersion) throw new Error("Wrangler did not report a unique uploaded version.");
+  if (!deployedVersion) throw new Error("cf did not report a unique uploaded version.");
   await timed("verify", async () => {
     const [observed, home] = await Promise.all([activeDeployment(), waitForBuild(source.sha)]);
     deployment = observed;
     if (singleServingVersion(deployment) !== deployedVersion)
       throw new Error("Uploaded version is not the sole serving version.");
+    checkTarget(source.sha, await bindingsFor(deployment, source.sha));
     smoke = await verifyLive({ home, expectedBuild: source.sha, signal });
     requireSameDeployment(deployment, await activeDeployment());
   });

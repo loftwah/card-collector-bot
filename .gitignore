@@ -26,3 +26,7 @@ imports/
 .opencode/
 # Impeccable's downloaded native engine is platform-specific and re-downloaded on demand.
 .agents/skills/impeccable/scripts/bin/
+
+worker-configuration.d.ts
+
+.cloudflare/

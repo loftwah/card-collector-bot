@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from "node:fs";
+import { localRows } from "./lib/local-resources.mjs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -47,15 +48,16 @@ function writeSecret(file, data) {
 try {
   const manifestInfo = await (await localRead("/api/v1/admin/backup/manifest")).json();
   const assets = await (await localRead("/api/v1/admin/assets")).json();
-  const tableJson = JSON.parse(wrangler(["d1", "execute", "DB", "--local", "--command", "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name", "--json"]));
-  const tables = (tableJson[0]?.results ?? []).map((row) => row.name).filter((name) => name.startsWith("fb_"));
+  const tableJson = localRows("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name");
+  const tables = tableJson.map((row) => row.name).filter((name) => name.startsWith("fb_"));
+  if (!tables.length) throw new Error("Missing local domain tables.");
   const tableArgs = tables.flatMap((table) => ["--table", table]);
   const schemaFile = path.join(dir, "d1-schema.sql");
   const dataFile = path.join(dir, "d1-data.sql");
   wrangler(["d1", "export", "DB", "--local", "--output", schemaFile, "--no-data", "--skip-confirmation", ...tableArgs]);
   wrangler(["d1", "export", "DB", "--local", "--output", dataFile, "--no-schema", "--skip-confirmation", ...tableArgs]);
-  const triggerJson = JSON.parse(wrangler(["d1", "execute", "DB", "--local", "--command", "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL AND tbl_name LIKE 'fb_%' ORDER BY name", "--json"]));
-  const triggers = (triggerJson[0]?.results ?? []).map((row) => ({ name: row.name, sql: `${row.sql};` }));
+  const triggerJson = localRows("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL AND tbl_name LIKE 'fb_%' ORDER BY name");
+  const triggers = triggerJson.map((row) => ({ name: row.name, sql: `${row.sql};` }));
   const triggersFile = path.join(dir, "triggers.sql");
   writeSecret(triggersFile, triggers.map((trigger) => trigger.sql).join("\n\n") + "\n");
   const schemaBuffer = fs.readFileSync(schemaFile);
