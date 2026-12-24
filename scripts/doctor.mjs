@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from "node:fs";
+import { localRows } from "./lib/local-resources.mjs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { readVarFile, ROOT } from "./lib/local.mjs";
@@ -22,12 +23,7 @@ function values(file) {
   return map;
 }
 function localQuery(sql) {
-  const emptyEnv = path.join(ROOT, ".foilbury/empty.env");
-  fs.mkdirSync(path.dirname(emptyEnv), { recursive: true, mode: 0o700 });
-  if (!fs.existsSync(emptyEnv)) fs.writeFileSync(emptyEnv, "# empty\n", { mode: 0o600 });
-  const result = command(path.join(ROOT, "node_modules/.bin/wrangler"), ["d1", "execute", "DB", "--local", "--command", sql, "--json", "--env-file", emptyEnv]);
-  if (result.status !== 0) return null;
-  try { return JSON.parse(result.stdout)[0]?.results?.[0] ?? null; } catch { return null; }
+  try { return localRows(sql)[0] ?? null; } catch { return null; }
 }
 
 const node = process.version.replace(/^v/, "");
@@ -45,6 +41,10 @@ const cli = command(path.join(ROOT, "node_modules/.bin/wrangler"), ["--version"]
   env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
 });
 const version = cli.status === 0 ? cli.stdout.trim() : "";
+const cf = command(path.join(ROOT, "node_modules/.bin/cf"), ["--version"]);
+const cfVersion = cf.status === 0 ? cf.stdout.trim() : "";
+if (cfVersion === manifest.devDependencies.cf) add("locallyVerified", "Workspace cf", cfVersion);
+else add("missing", "Workspace cf", "Run pnpm install --frozen-lockfile");
 const pin = manifest.devDependencies.wrangler;
 if (version === pin) add("locallyVerified", "Workspace Wrangler", version);
 else add("missing", "Workspace Wrangler", `Run pnpm install --frozen-lockfile for ${pin}`);
@@ -52,7 +52,7 @@ if (fs.existsSync(path.join(ROOT, "pnpm-lock.yaml"))) add("locallyVerified", "Lo
 else add("missing", "Lockfile", "pnpm-lock.yaml missing");
 
 const invalidToolchain = checks.missing.length > 0;
-const toolchain = { node, pnpm, wrangler: version === pin ? version : null };
+const toolchain = { node, pnpm, cf: cfVersion, wrangler: version === pin ? version : null };
 if (process.argv.includes("--toolchain-only")) {
   const report = { toolchain, checks, scope: "Local tools only. No account, Access, database or server check." };
   if (json) console.log(JSON.stringify(report, null, 2));

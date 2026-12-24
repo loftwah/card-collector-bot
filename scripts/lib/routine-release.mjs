@@ -50,7 +50,7 @@ export function resolveRollback(deployment) {
   return {
     deployment_id: deployment.id,
     version_id: versionId,
-    command: `wrangler rollback ${versionId} --name foilbury --config wrangler.production.jsonc --yes`,
+    command: `pnpm exec cf workers deployments create --worker foilbury --strategy percentage --versions '[{"version_id":"${versionId}","percentage":100}]'`,
   };
 }
 
@@ -69,7 +69,7 @@ export function singleServingVersion(deployment) {
 export function reportedUploadVersion(stdout) {
   const matches = [
     ...String(stdout ?? "").matchAll(
-      /^Current Version ID:\s*([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\s*$/gim,
+      /^[ \t│]*Current Version ID:\s*([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\s*$/gim,
     ),
   ].map((match) => match[1].toLowerCase());
   return matches.length === 1 ? matches[0] : null;

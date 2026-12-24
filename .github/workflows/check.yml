@@ -16,6 +16,8 @@ on:
       - "tests/scripts/routine-release.test.mjs"
       - "tests/scripts/cloudflare-access-app.test.mjs"
       - "wrangler.production.jsonc"
+      - "scripts/lib/production-config.mjs"
+      - "cloudflare.config.ts"
 
 permissions:
   contents: read

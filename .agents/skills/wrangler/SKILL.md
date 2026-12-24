@@ -1,11 +1,13 @@
 ---
 name: wrangler
-description: Run or troubleshoot Wrangler CLI commands in projects that have a wrangler.jsonc, wrangler.json, or wrangler.toml file, including local development, Previews, deployment, and resource management. For new projects and projects without a Wrangler configuration file, use the cf CLI instead.
+description: Use for Foilbury’s retained Wrangler SQL file and migration commands, Vitest fixtures and maintenance scripts. Use cf-cli for Worker development, builds and release.
 ---
 
 # Wrangler CLI
 
-Use this skill only when the project has `wrangler.jsonc`, `wrangler.json`, or `wrangler.toml` and no `cloudflare.config.ts`, or when the user asks for Wrangler. For a new project, a project with `cloudflare.config.ts`, or a project with no Cloudflare configuration, use the Cloudflare CLI (`cf`) instead: load the `cf-cli` skill if it is installed, or follow [Use cf with coding agents](https://developers.cloudflare.com/cf/agents/index.md). Do not add Wrangler to those projects.
+In Foilbury use [the project guide](../../../docs/AGENT_GUIDE.md#cloudflare-tools) for the split between cf and Wrangler. Use cf for the Worker. Use this skill for the remaining Wrangler consumers, including legacy local D1 migrations and SQL file operations. Never deploy this project with Wrangler.
+
+Outside the Foilbury exceptions, use this skill only when the project has `wrangler.jsonc`, `wrangler.json`, or `wrangler.toml` and no `cloudflare.config.ts`, or when the user asks for Wrangler. For a new project, a project with `cloudflare.config.ts`, or a project with no Cloudflare configuration, use the Cloudflare CLI (`cf`) instead: load the `cf-cli` skill if it is installed, or follow [Use cf with coding agents](https://developers.cloudflare.com/cf/agents/index.md). Do not add Wrangler to those projects.
 
 Use the project's Wrangler version and retrieve the relevant documentation before writing commands or configuration. CLI flags and configuration fields change; do not rely on memorized examples.
 

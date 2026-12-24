@@ -67,6 +67,7 @@ test("requires one fully serving version", () => {
 test("requires one reported upload version", () => {
   const id = "12345678-1234-1234-1234-123456789abc";
   assert.equal(reportedUploadVersion(`Uploaded\nCurrent Version ID: ${id}\n`), id);
+  assert.equal(reportedUploadVersion(`│  Current Version ID: ${id}\n◆  cf deploy complete`), id);
   assert.equal(reportedUploadVersion("no version"), null);
   assert.equal(reportedUploadVersion(`Current Version ID: ${id}\nCurrent Version ID: ${id}`), null);
 });

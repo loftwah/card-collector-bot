@@ -16,7 +16,11 @@ const emdashAccessTeamDomain = (
 export default defineConfig({
   site: "https://foilbury.loftwah.com",
   output: "server",
-  adapter: cloudflare({ imageService: "passthrough" }),
+  adapter: cloudflare({
+    imageService: "passthrough",
+    persistState: { path: ".wrangler/state" },
+    remoteBindings: false,
+  }),
   security: {
     checkOrigin: true,
     csp: {

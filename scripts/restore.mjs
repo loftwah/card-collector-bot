@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from "node:fs";
+import { localRows, restoreObject, readObject } from "./lib/local-resources.mjs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -89,12 +90,10 @@ try {
   wrangler(["d1", "execute", "DB", "--local", "--file", path.join(target, "d1-data.sql"), "--config", configPath, "--persist-to", persist, "--yes"]);
   wrangler(["d1", "execute", "DB", "--local", "--file", path.join(target, "triggers.sql"), "--config", configPath, "--persist-to", persist, "--yes"]);
   for (const asset of manifest.assets) {
-    wrangler(["r2", "object", "put", `foilbury-restore-media/${asset.r2_key}`, "--local", "--file", path.join(backupDir, asset.relative_path), "--config", configPath, "--persist-to", persist, "--content-type", asset.mime, "--force"]);
+    restoreObject(asset, path.join(backupDir, asset.relative_path), persist);
   }
   const countQuery = "SELECT (SELECT COUNT(*) FROM fb_tenants) AS tenants, (SELECT COUNT(*) FROM fb_card_definitions WHERE tenant_id = (SELECT id FROM fb_tenants WHERE slug = 'cabinet')) AS cards, (SELECT COUNT(*) FROM fb_card_instances WHERE tenant_id = (SELECT id FROM fb_tenants WHERE slug = 'cabinet')) AS instances, (SELECT COUNT(*) FROM fb_ledger_entries WHERE tenant_id = (SELECT id FROM fb_tenants WHERE slug = 'cabinet')) AS ledger, (SELECT COALESCE(SUM(balance),0) FROM fb_wallets WHERE tenant_id = (SELECT id FROM fb_tenants WHERE slug = 'cabinet')) AS wallet_total, (SELECT COUNT(*) FROM fb_assets WHERE tenant_id = (SELECT id FROM fb_tenants WHERE slug = 'cabinet')) AS assets";
-  const raw = wrangler(["d1", "execute", "DB", "--local", "--command", countQuery, "--config", configPath, "--persist-to", persist, "--json"]);
-  const parsed = JSON.parse(raw.stdout);
-  const row = parsed[0]?.results?.[0] ?? {};
+  const [row] = localRows(countQuery, persist);
   const expected = manifest.library.counts;
   if (Number(row.cards) !== expected.cards) throw new Error(`Restored card count ${row.cards} != ${expected.cards}`);
   if (Number(row.instances) !== expected.instances) throw new Error(`Restored instance count ${row.instances} != ${expected.instances}`);
@@ -106,7 +105,7 @@ try {
   for (const asset of manifest.assets) {
     const destination = path.join(target, "verify", `${asset.id}.${asset.mime === "image/png" ? "png" : asset.mime === "image/webp" ? "webp" : "bin"}`);
     fs.mkdirSync(path.dirname(destination), { recursive: true, mode: 0o700 });
-    wrangler(["r2", "object", "get", `foilbury-restore-media/${asset.r2_key}`, "--local", "--file", destination, "--config", configPath, "--persist-to", persist]);
+    readObject(asset, destination, persist);
     if (hash(fs.readFileSync(destination)) !== asset.sha256) throw new Error(`Restored asset bytes mismatch: ${asset.id}`);
     verifiedAssets++;
   }

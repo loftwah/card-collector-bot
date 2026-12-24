@@ -115,7 +115,7 @@ export async function waitForServer(url, timeoutMs = 45000) {
 export async function startDevServer(port = 5173) {
   const statusUrl = `http://127.0.0.1:${port}/api/v1/status`;
   if (await waitForServer(statusUrl, 1000)) return { started: false, port };
-  spawn(path.join(ROOT, "node_modules/.bin/astro"), ["dev", "--host", "127.0.0.1", "--port", String(port)], {
+  spawn(path.join(ROOT, "node_modules/.bin/cf"), ["dev", "--mode", "development", "--", "--host", "127.0.0.1", "--port", String(port)], {
     cwd: ROOT,
     detached: true,
     stdio: "ignore",
@@ -133,7 +133,7 @@ export async function startDevServer(port = 5173) {
 
 export async function stopDevServer() {
   await new Promise((resolve) => {
-    const child = spawn(process.execPath, [path.join(ROOT, "node_modules/.bin/astro"), "dev", "stop"], {
+    const child = spawn(path.join(ROOT, "node_modules/.bin/astro"), ["dev", "stop"], {
       cwd: ROOT,
       stdio: "ignore",
     });

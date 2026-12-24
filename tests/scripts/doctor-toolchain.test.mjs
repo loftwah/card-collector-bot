@@ -26,11 +26,14 @@ test("both doctor modes reject a missing lockfile with otherwise working tools",
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(cwd, "package.json"), JSON.stringify({
     engines: { node: ">=22.0.0 <99", pnpm: ">=10.34.4 <11" },
-    devDependencies: { wrangler: "4.156.1" },
+    devDependencies: { cf: "1.4.0", wrangler: "4.156.1" },
   }));
   writeFileSync(join(cwd, ".gitignore"), "");
   writeFileSync(join(cwd, ".dev.vars"), "FOILBURY_LOCAL_MODE=true\n", { mode: 0o600 });
   writeFileSync(join(bin, "pnpm"), "#!/bin/sh\necho 10.34.4\n", { mode: 0o700 });
+  writeFileSync(join(bin, "cf"),`#!/bin/sh
+if [ "$1" = --version ]; then echo 1.4.0; else echo '[{"success":true,"results":{"columns":["count","value"],"rows":[[1,1]]}}]'; fi
+`, { mode: 0o700 });
   writeFileSync(join(bin, "wrangler"), `#!/bin/sh
 if [ "$1" = --version ]; then echo 4.156.1; else echo '[{"results":[{"count":1,"value":1}]}]'; fi
 `, { mode: 0o700 });
