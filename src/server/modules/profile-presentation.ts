@@ -1,3 +1,6 @@
+import { profileWishes, type Wish } from "./profile-board";
+import { first } from "../db";
+import { PROFILE_SECTIONS, type ProfileSection } from "../../lib/profile-presentation";
 import { ApiError, type Ctx } from "../context";
 import { listAchievements } from "./achievements";
 import { getInventory, type InventoryRow } from "./collection";
@@ -25,12 +28,7 @@ import {
   type ProfilePresentationSelection,
 } from "../../lib/profile-presentation";
 
-export {
-  PROFILE_AVATAR_DECORATIONS,
-  PROFILE_EFFECTS,
-  PROFILE_FRAMES,
-  PROFILE_NAME_TREATMENTS,
-};
+export { PROFILE_AVATAR_DECORATIONS, PROFILE_EFFECTS, PROFILE_FRAMES, PROFILE_NAME_TREATMENTS };
 export type {
   ProfileAvatarDecoration,
   ProfileEffect,
@@ -65,6 +63,7 @@ export interface ProfileBadgeView {
 }
 
 export interface ProfilePresentationOptions {
+  wishes?: Wish[];
   collections: Array<{
     id: string;
     slug: string;
@@ -98,6 +97,8 @@ export interface ResolvedProfileBanner {
 export interface ResolvedProfilePresentation {
   version: number;
   selection: ProfilePresentationSelection;
+  collections: ProfilePresentationOptions["collections"];
+  wishes: Wish[];
   avatar: AccountAvatarView;
   portrait: ResolvedProfilePortrait;
   banner: ResolvedProfileBanner;
@@ -113,14 +114,20 @@ function isOneOf<T extends readonly string[]>(values: T, value: unknown): value 
 
 function uniqueIds(value: unknown, max: number): string[] {
   if (!Array.isArray(value)) return [];
-  return [...new Set(value.filter((item): item is string => typeof item === "string" && item.length <= 80))].slice(0, max);
+  return [
+    ...new Set(
+      value.filter((item): item is string => typeof item === "string" && item.length <= 80),
+    ),
+  ].slice(0, max);
 }
 
 function collectionKey(value: string): string | null {
   return value.startsWith("collection:") ? value.slice("collection:".length) : null;
 }
 
-export function parseProfilePresentation(raw: string | null | undefined): ProfilePresentationSelection {
+export function parseProfilePresentation(
+  raw: string | null | undefined,
+): ProfilePresentationSelection {
   if (!raw) return { ...DEFAULT_PROFILE_PRESENTATION, favouriteInstanceIds: [], badgeIds: [] };
   let parsed: unknown;
   try {
@@ -134,7 +141,8 @@ export function parseProfilePresentation(raw: string | null | undefined): Profil
   const value = parsed as Record<string, unknown>;
   return {
     portrait:
-      typeof value.portrait === "string" && (value.portrait === "mascot" || collectionKey(value.portrait))
+      typeof value.portrait === "string" &&
+      (value.portrait === "mascot" || collectionKey(value.portrait))
         ? value.portrait
         : "mascot",
     banner:
@@ -146,7 +154,9 @@ export function parseProfilePresentation(raw: string | null | undefined): Profil
     avatarDecoration: isOneOf(PROFILE_AVATAR_DECORATIONS, value.avatarDecoration)
       ? value.avatarDecoration
       : "none",
-    nameTreatment: isOneOf(PROFILE_NAME_TREATMENTS, value.nameTreatment) ? value.nameTreatment : "plain",
+    nameTreatment: isOneOf(PROFILE_NAME_TREATMENTS, value.nameTreatment)
+      ? value.nameTreatment
+      : "plain",
     effect: isOneOf(PROFILE_EFFECTS, value.effect) ? value.effect : "none",
     featuredInstanceId:
       typeof value.featuredInstanceId === "string" && value.featuredInstanceId.length <= 80
@@ -154,20 +164,44 @@ export function parseProfilePresentation(raw: string | null | undefined): Profil
         : null,
     favouriteInstanceIds: uniqueIds(value.favouriteInstanceIds, 8),
     badgeIds: uniqueIds(value.badgeIds, 6),
+    sections: Array.isArray(value.sections)
+      ? uniqueIds(value.sections, 4).filter((s): s is ProfileSection =>
+          isOneOf(PROFILE_SECTIONS, s),
+        )
+      : undefined,
+    collectionIds: uniqueIds(value.collectionIds, 4),
+    wishIds: uniqueIds(value.wishIds, 4),
   };
 }
 
-export function profilePresentationVersion(row: { profile_presentation_version?: number | null } | null | undefined): number {
+export function profilePresentationVersion(
+  row: { profile_presentation_version?: number | null } | null | undefined,
+): number {
   const version = Number(row?.profile_presentation_version ?? 1);
   return Number.isFinite(version) && version > 0 ? Math.floor(version) : 1;
 }
 
 export async function getProfilePresentationOptions(ctx: Ctx): Promise<ProfilePresentationOptions> {
-  const [collections, copies, achievements, memberBanner] = await Promise.all([
+  const preferences = await first<{ profile_presentation_json: string }>(
+    ctx.db,
+    "SELECT profile_presentation_json FROM fb_player_preferences WHERE tenant_id=? AND user_id=?",
+    ctx.tenant.id,
+    ctx.user!.id,
+  );
+  const saved = parseProfilePresentation(preferences?.profile_presentation_json);
+  const instanceIds = [
+    ...saved.favouriteInstanceIds,
+    ...(saved.featuredInstanceId ? [saved.featuredInstanceId] : []),
+  ];
+  const [collections, copies, achievements, memberBanner, wishes, pins] = await Promise.all([
     listCollections(ctx),
-    getInventory(ctx, { limit: 120, status: "owned" }),
+    getInventory(ctx, { limit: 120, status: "owned", visibleOnly: true }),
     listAchievements(ctx, ctx.user?.id),
     ctx.user ? loadAccountBanner(ctx, ctx.user.id) : Promise.resolve(null),
+    profileWishes(ctx),
+    instanceIds.length
+      ? getInventory(ctx, { instanceIds, status: "owned", visibleOnly: true })
+      : [],
   ]);
   return {
     collections: collections.map((collection) => ({
@@ -177,7 +211,10 @@ export async function getProfilePresentationOptions(ctx: Ctx): Promise<ProfilePr
       logoUrl: collection.logo_url,
       bannerUrl: collection.banner_url,
     })),
-    copies: copies.map(copyView),
+    wishes,
+    copies: [...new Map([...copies, ...pins].map((copy) => [copy.id, copy])).values()].map(
+      copyView,
+    ),
     badges: achievements
       .filter((achievement) => achievement.state === "earned")
       .map((achievement) => ({
@@ -231,7 +268,9 @@ function resolvePortrait(
   }
   const collection = collectionById(options, collectionKey(selection.portrait));
   if (!collection?.logoUrl) {
-    notes.push("The chosen collector portrait is no longer available. Showing the Foilbury Keeper.");
+    notes.push(
+      "The chosen collector portrait is no longer available. Showing the Foilbury Keeper.",
+    );
     return {
       key: "mascot",
       kind: "mascot",
@@ -283,7 +322,11 @@ function resolveBanner(
   };
 }
 
-function orderSelected<T extends { id: string }>(selectedIds: string[], available: T[], max: number): T[] {
+function orderSelected<T extends { id: string }>(
+  selectedIds: string[],
+  available: T[],
+  max: number,
+): T[] {
   if (!selectedIds.length) return available.slice(0, max);
   const byId = new Map(available.map((item) => [item.id, item]));
   const ordered: T[] = [];
@@ -299,9 +342,20 @@ export function resolveProfileCopies<T extends { id: string; favourite: boolean 
   selection: ProfilePresentationSelection,
   copies: T[],
 ) {
-  const favourites = orderSelected(selection.favouriteInstanceIds, copies.filter((copy) => copy.favourite), 8);
+  const favourites =
+    selection.sections && !selection.favouriteInstanceIds.length
+      ? []
+      : orderSelected(
+          selection.favouriteInstanceIds,
+          copies.filter((copy) => copy.favourite),
+          8,
+        );
   const chosen = copies.find((copy) => copy.id === selection.featuredInstanceId) ?? null;
-  return { featured: chosen ?? favourites[0] ?? copies[0] ?? null, chosen, favourites };
+  return {
+    featured: selection.sections ? chosen : (chosen ?? favourites[0] ?? copies[0] ?? null),
+    chosen,
+    favourites,
+  };
 }
 
 export function resolveProfilePresentation(
@@ -316,7 +370,10 @@ export function resolveProfilePresentation(
   if (selection.featuredInstanceId && !chosen) {
     notes.push("The featured copy is no longer in your collection.");
   }
-  const badges = orderSelected(selection.badgeIds, options.badges, 6);
+  const badges =
+    selection.sections && !selection.badgeIds.length
+      ? []
+      : orderSelected(selection.badgeIds, options.badges, 6);
   return {
     version,
     selection: {
@@ -324,6 +381,12 @@ export function resolveProfilePresentation(
       portrait: portrait.key,
       banner: banner.key,
     },
+    collections: selection.collectionIds?.length
+      ? orderSelected(selection.collectionIds, options.collections, 4)
+      : [],
+    wishes: selection.wishIds?.length
+      ? orderSelected(selection.wishIds, options.wishes ?? [], 4)
+      : [],
     avatar: options.accountAvatar ?? accountAvatarViewFor(null),
     portrait,
     banner,
@@ -346,7 +409,11 @@ export function validateProfilePresentation(
   if (portrait !== "mascot") {
     const collection = collectionById(options, collectionKey(portrait));
     if (!collection?.logoUrl) {
-      throw new ApiError(422, "profile_portrait_unavailable", "That portrait is not available to this account.");
+      throw new ApiError(
+        422,
+        "profile_portrait_unavailable",
+        "That portrait is not available to this account.",
+      );
     }
   }
   const banner = typeof input.banner === "string" ? input.banner : "none";
@@ -357,41 +424,88 @@ export function validateProfilePresentation(
   } else if (banner !== "none") {
     const collection = collectionById(options, collectionKey(banner));
     if (!collection || !collection.bannerUrl) {
-      throw new ApiError(422, "profile_banner_unavailable", "That banner is not available to this account.");
+      throw new ApiError(
+        422,
+        "profile_banner_unavailable",
+        "That banner is not available to this account.",
+      );
     }
   }
   if (!isOneOf(PROFILE_FRAMES, input.frame)) {
     throw new ApiError(422, "profile_frame_invalid", "Choose one of the available profile frames.");
   }
   if (!isOneOf(PROFILE_AVATAR_DECORATIONS, input.avatarDecoration)) {
-    throw new ApiError(422, "profile_avatar_decoration_invalid", "Choose one of the available avatar decorations.");
+    throw new ApiError(
+      422,
+      "profile_avatar_decoration_invalid",
+      "Choose one of the available avatar decorations.",
+    );
   }
   if (!isOneOf(PROFILE_NAME_TREATMENTS, input.nameTreatment)) {
-    throw new ApiError(422, "profile_name_treatment_invalid", "Choose one of the available name treatments.");
+    throw new ApiError(
+      422,
+      "profile_name_treatment_invalid",
+      "Choose one of the available name treatments.",
+    );
   }
   if (!isOneOf(PROFILE_EFFECTS, input.effect)) {
-    throw new ApiError(422, "profile_effect_invalid", "Choose one of the available profile effects.");
+    throw new ApiError(
+      422,
+      "profile_effect_invalid",
+      "Choose one of the available profile effects.",
+    );
   }
   const featuredInstanceId =
     typeof input.featuredInstanceId === "string" && input.featuredInstanceId.length <= 80
       ? input.featuredInstanceId
       : null;
   if (featuredInstanceId && !options.copies.some((copy) => copy.id === featuredInstanceId)) {
-    throw new ApiError(422, "profile_featured_unavailable", "The featured copy is not in your collection.");
+    throw new ApiError(
+      422,
+      "profile_featured_unavailable",
+      "The featured copy is not in your collection.",
+    );
   }
   const favouriteInstanceIds = uniqueIds(input.favouriteInstanceIds, 8);
-  const favouriteSet = new Set(options.copies.filter((copy) => copy.favourite).map((copy) => copy.id));
+  const favouriteSet = new Set(
+    options.copies.filter((copy) => copy.favourite).map((copy) => copy.id),
+  );
   if (favouriteInstanceIds.some((id) => !favouriteSet.has(id))) {
-    throw new ApiError(422, "profile_favourite_unavailable", "Choose only cards that are currently in your favourites.");
+    throw new ApiError(
+      422,
+      "profile_favourite_unavailable",
+      "Choose only cards that are currently in your favourites.",
+    );
   }
   const badgeIds = uniqueIds(input.badgeIds, 6);
   const badgeSet = new Set(options.badges.map((badge) => badge.id));
   if (badgeIds.some((id) => !badgeSet.has(id))) {
-    throw new ApiError(422, "profile_badge_unavailable", "Choose only badges you have actually earned.");
+    throw new ApiError(
+      422,
+      "profile_badge_unavailable",
+      "Choose only badges you have actually earned.",
+    );
   }
+  const collectionIds = uniqueIds(input.collectionIds, 4);
+  const wishIds = uniqueIds(input.wishIds, 4);
+  const sections = Array.isArray(input.sections)
+    ? uniqueIds(input.sections, 4).filter((s): s is ProfileSection => isOneOf(PROFILE_SECTIONS, s))
+    : undefined;
+  if (
+    collectionIds.some((id) => !options.collections.some((c) => c.id === id)) ||
+    wishIds.some((id) => !options.wishes?.some((c) => c.id === id))
+  )
+    throw new ApiError(
+      422,
+      "profile_section_unavailable",
+      "Choose a collection or wish you can still open.",
+    );
   return {
     portrait,
     banner,
+    sections,
+    collectionIds,
+    wishIds,
     frame: input.frame,
     avatarDecoration: input.avatarDecoration,
     nameTreatment: input.nameTreatment,
@@ -403,6 +517,7 @@ export function validateProfilePresentation(
 }
 
 export interface ProfileShareCopy {
+  card_id: string;
   card_name: string;
   variant_name: string;
   finish: string;
@@ -415,25 +530,48 @@ export interface ProfileShareCopy {
 }
 
 export interface ProfileSharePresentation {
+  selectedFavourites: boolean;
+  selectedBadges: boolean;
+  sections: ProfileSection[];
+  collections: ProfilePresentationOptions["collections"];
+  wishes: Wish[];
   avatar: {
     kind: AccountAvatarView["kind"];
     default_key: string;
     asset_id: string | null;
     label: string;
   };
-  portrait: { kind: "mascot" | "collection"; label: string; image_url: string | null };
-  banner: { kind: "none" | "collection" | "upload"; label: string; image_url: string | null; asset_id: string | null };
+  portrait: {
+    collection_id: string | null;
+    kind: "mascot" | "collection";
+    label: string;
+    image_url: string | null;
+  };
+  banner: {
+    collection_id: string | null;
+    kind: "none" | "collection" | "upload";
+    label: string;
+    image_url: string | null;
+    asset_id: string | null;
+  };
   frame: ProfileFrame;
   avatar_decoration: ProfileAvatarDecoration;
   name_treatment: ProfileNameTreatment;
   effect: ProfileEffect;
   featured: ProfileShareCopy | null;
   favourites: ProfileShareCopy[];
-  badges: Array<{ name: string; category: string; art_key: string; collection_logo_url: string | null }>;
+  badges: Array<{
+    id: string;
+    name: string;
+    category: string;
+    art_key: string;
+    collection_logo_url: string | null;
+  }>;
 }
 
 function shareCopy(copy: ProfileCopyView): ProfileShareCopy {
   return {
+    card_id: copy.cardId,
     card_name: copy.cardName,
     variant_name: copy.variantName,
     finish: copy.finish,
@@ -446,8 +584,16 @@ function shareCopy(copy: ProfileCopyView): ProfileShareCopy {
   };
 }
 
-export function profileSharePresentation(resolved: ResolvedProfilePresentation): ProfileSharePresentation {
+export function profileSharePresentation(
+  resolved: ResolvedProfilePresentation,
+): ProfileSharePresentation {
+  const sections = resolved.selection.sections ?? [...PROFILE_SECTIONS];
   return {
+    selectedFavourites: resolved.selection.favouriteInstanceIds.length > 0,
+    selectedBadges: resolved.selection.badgeIds.length > 0,
+    sections,
+    collections: sections.includes("collections") ? resolved.collections : [],
+    wishes: sections.includes("wishes") ? resolved.wishes : [],
     avatar: {
       kind: resolved.avatar.kind,
       default_key: resolved.avatar.defaultKey,
@@ -455,11 +601,13 @@ export function profileSharePresentation(resolved: ResolvedProfilePresentation):
       label: resolved.avatar.label,
     },
     portrait: {
+      collection_id: collectionKey(resolved.portrait.key),
       kind: resolved.portrait.kind,
       label: resolved.portrait.label,
       image_url: resolved.portrait.imageUrl,
     },
     banner: {
+      collection_id: collectionKey(resolved.banner.key),
       kind: resolved.banner.kind,
       label: resolved.banner.label,
       image_url: resolved.banner.imageUrl,
@@ -470,8 +618,9 @@ export function profileSharePresentation(resolved: ResolvedProfilePresentation):
     name_treatment: resolved.selection.nameTreatment,
     effect: resolved.selection.effect,
     featured: resolved.featured ? shareCopy(resolved.featured) : null,
-    favourites: resolved.favourites.map(shareCopy),
-    badges: resolved.badges.map((badge) => ({
+    favourites: sections.includes("favourites") ? resolved.favourites.map(shareCopy) : [],
+    badges: (sections.includes("badges") ? resolved.badges : []).map((badge) => ({
+      id: badge.id,
       name: badge.name,
       category: badge.category,
       art_key: badge.artKey,

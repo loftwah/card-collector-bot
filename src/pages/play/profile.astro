@@ -1,114 +1,56 @@
 ---
 import PlayerLayout from "../../layouts/PlayerLayout.astro";
-import AchievementBadge from "../../components/player/AchievementBadge.astro";
 import ShareLinkButton from "../../components/player/ShareLinkButton";
 import ShareManager from "../../components/player/ShareManager";
 import ProfileCustomiser from "../../components/player/ProfileCustomiser";
-import ProfileCard from "../../components/player/ProfileCard.astro";
-import Mascot from "../../components/Mascot.astro";
+import CollectorBoard from "../../components/player/CollectorBoard.astro";
 import { pageContext } from "../../server/page";
-import { countInventory } from "../../server/modules/collection";
-import { listAchievements } from "../../server/modules/achievements";
-import { listCollections } from "../../server/modules/collections";
 import { getPreferences, listShareLinks } from "../../server/modules/economy";
 import {
   getProfilePresentationOptions,
   resolveProfilePresentation,
+  profileSharePresentation,
 } from "../../server/modules/profile-presentation";
+import { profileTotals } from "../../server/modules/profile-board";
 import { accountAvatarViewFor } from "../../server/modules/account-avatar";
-import { first } from "../../server/db";
-
 const ctx = await pageContext(Astro.request);
 const user = ctx.user!;
-const [totalCopies, favouriteRow, subjectRow, membership, achievements, collections, shares, prefs, profileOptions] =
-  await Promise.all([
-    countInventory(ctx),
-    first<{ count: number }>(
-      ctx.db,
-      `SELECT COUNT(*) AS count FROM fb_card_instances
-        WHERE tenant_id = ? AND user_id = ? AND status IN ('owned','reserved') AND favourite = 1`,
-      ctx.tenant.id,
-      user.id,
-    ),
-    first<{ subjects: number }>(
-      ctx.db,
-      `SELECT COUNT(DISTINCT card_id) AS subjects FROM fb_card_instances
-        WHERE tenant_id = ? AND user_id = ? AND status IN ('owned','reserved')`,
-      ctx.tenant.id,
-      user.id,
-    ),
-    first<{ created_at: string }>(
-      ctx.db,
-      `SELECT created_at FROM fb_memberships
-        WHERE tenant_id = ? AND user_id = ? ORDER BY created_at LIMIT 1`,
-      ctx.tenant.id,
-      user.id,
-    ),
-    listAchievements(ctx, user.id),
-    listCollections(ctx),
-    listShareLinks(ctx),
-    getPreferences(ctx),
-    getProfilePresentationOptions(ctx),
-  ]);
-
-const earned = achievements.filter((item) => item.state === "earned");
+const [prefs, shares, profileOptions] = await Promise.all([
+  getPreferences(ctx),
+  listShareLinks(ctx),
+  getProfilePresentationOptions(ctx),
+]);
+const totals = await profileTotals(
+  ctx,
+  profileOptions.collections.map((c) => c.id),
+);
 const profile = resolveProfilePresentation(
   prefs.profile_presentation,
   profileOptions,
   prefs.profile_presentation_version,
 );
 const avatar = accountAvatarViewFor(user);
-const featured = profile.featured;
-const featuredCollection = featured?.collectionName
-  ? {
-      name: featured.collectionName,
-      slug: featured.collectionSlug,
-      banner: featured.collectionBannerUrl,
-      logo: featured.collectionLogoUrl,
-    }
-  : null;
-const showcase = profile.favourites.filter((card) => card.id !== featured?.id).slice(0, 4);
-const binderCards = [featured, ...showcase]
-  .filter((card): card is NonNullable<typeof card> => Boolean(card))
-  .slice(0, 4);
-const displayedWorlds = collections.slice(0, 3);
-const shelfCard = (card: (typeof binderCards)[number]) => ({
-  id: card.id,
-  card_name: card.cardName,
-  render_url: card.renderUrl,
-  thumbnail_url: card.thumbnailUrl,
-  edition_name: null,
-  variant_name: card.variantName,
-  serial: card.serial,
-});
-const memberSince = membership?.created_at
-  ? new Date(membership.created_at).toLocaleDateString("en-AU", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      timeZone: "Australia/Melbourne",
-    })
-  : null;
+const board = profileSharePresentation(profile);
 const starterLooks = [
   {
     key: "quiet",
     name: "Quiet archive",
-    note: "One specimen, generous space, quiet labels.",
+    note: "A single print on plain paper.",
   },
   {
     key: "signal",
     name: "Signal room",
-    note: "A centred card with a periwinkle signal band.",
+    note: "A bright periwinkle backdrop.",
   },
   {
     key: "binder",
     name: "Binder desk",
-    note: "Four copies on a working grid.",
+    note: "A dotted page from a binder.",
   },
   {
     key: "night",
     name: "Night shelf",
-    note: "A low row of cards on a dark shelf.",
+    note: "Deep blue with pale lettering.",
   },
 ];
 ---
@@ -116,204 +58,61 @@ const starterLooks = [
 <PlayerLayout title="Collector profile · Foilbury">
   <div
     class="profile-page"
+    id="collector"
     data-profile-look={prefs.profile_look}
     data-profile-frame={profile.selection.frame}
     data-avatar-decoration={profile.selection.avatarDecoration}
     data-name-treatment={profile.selection.nameTreatment}
     data-profile-effect={profile.selection.effect}
   >
-  <section class="profile-hero">
-    {profile.banner.imageUrl ? (
-      <img class="profile-hero__banner" src={profile.banner.imageUrl} alt="" aria-hidden="true" />
-    ) : null}
-    <div class="profile-hero__identity">
-      <span class="profile-avatar profile-avatar--image" aria-hidden="true" data-avatar-frame>
-        <img
-          src={avatar.src}
-          srcset={avatar.srcSet ?? undefined}
-          sizes="(max-width: 640px) 64px, 96px"
-          alt=""
-          width="64"
-          height="64"
-          data-avatar-img
-          data-fallback-src="/avatars/default/keeper-256.png"
-        />
-      </span>
-      <div class="min-w-0">
-        <h1 class="page-title mt-1">{user.displayName}</h1>
-        <p class="profile-hero__meta">
-          Foilbury collector{memberSince ? ` · member since ${memberSince}` : ""}
-        </p>
-        {profile.portrait.imageUrl ? (
-          <p class="profile-affinity">
-            <img src={profile.portrait.imageUrl} alt="" width="22" height="22" loading="lazy" />
-            <span>{profile.portrait.label}</span>
-            <span class="profile-affinity__label">Collector portrait</span>
-          </p>
-        ) : null}
-        <p class="profile-hero__lede">
-          A curated view of what you keep. Favourites, collection progress and the badges you
-          actually earned. Your wallet, email and account ID are not part of this page.
-        </p>
-        <p class="profile-hero__bio" data-profile-bio>{prefs.profile_bio}</p>
-      </div>
-    </div>
-    <div class="profile-hero__actions">
+    <CollectorBoard
+      owner
+      hasCopies={profileOptions.copies.length > 0}
+      name={user.displayName}
+      look={prefs.profile_look}
+      bio={prefs.profile_bio}
+      avatar={avatar.src}
+      board={board}
+      banner={profile.banner.imageUrl}
+      serial={profile.featured?.serial}
+      copyId={profile.featured?.id}
+      chosen={profile.featured?.id === profile.selection.featuredInstanceId}
+    >
       <ShareLinkButton client:load kind="profile" label="Share profile" />
-      <a class="btn btn-secondary btn-sm" href="/account/avatar">Account avatar</a>
-      <a class="btn btn-secondary btn-sm" href="#customise">Customise</a>
-    </div>
-    <dl class="profile-stats">
-      <div>
-        <dt>Subjects</dt>
-        <dd>{subjectRow?.subjects ?? 0}</dd>
-      </div>
-      <div>
-        <dt>Copies</dt>
-        <dd>{totalCopies}</dd>
-      </div>
-      <div>
-        <dt>Favourites</dt>
-        <dd>{favouriteRow?.count ?? 0}</dd>
-      </div>
-      <div>
-        <dt>Badges</dt>
-        <dd>{earned.length}</dd>
-      </div>
-    </dl>
-  </section>
-
-  <section class="profile-feature">
-    {
-      featuredCollection?.banner ? (
-        <a
-          class="profile-feature__banner"
-          href={
-            featuredCollection.slug
-              ? `/play/collection?collection=${featuredCollection.slug}`
-              : "/play/collections"
-          }
-        >
-          <img
-            src={featuredCollection.banner}
-            alt=""
-            width="1600"
-            height="900"
-            loading="eager"
-          />
-          <span class="profile-feature__banner-copy">
-            {featuredCollection.logo ? (
-              <img class="profile-feature__banner-mark" src={featuredCollection.logo} alt="" />
-            ) : null}
-            <span>
-              <span class="profile-feature__banner-kicker">Featured collection</span>
-              <strong>{featuredCollection.name}</strong>
-            </span>
-            <span class="profile-feature__banner-link">Open collection →</span>
-          </span>
-        </a>
-      ) : null
-    }
-    {
-      featured ? (
-        <>
-          <div class="profile-feature__art">
-            {featured.renderUrl ? (
-              <img
-                src={featured.renderUrl}
-                alt={`${featured.cardName} — ${featured.variantName}`}
-                width="750"
-                height="1050"
-                loading="eager"
-              />
-            ) : (
-              <div class="card-face-fallback">{featured.cardName.charAt(0)}</div>
-            )}
-          </div>
-          <div class="profile-feature__copy">
-            <h2 class="profile-feature__name">{featured.cardName}</h2>
-            <p class="profile-feature__meta">
-              {featured.finish && featured.finish !== featured.variantName
-                ? `${featured.variantName} · ${featured.finish}`
-                : featured.variantName}
-            </p>
-            <p class="profile-feature__serial">{featured.serial}</p>
-            <p class="profile-feature__note">
-              {profile.favourites.some((card) => card.id === featured.id)
-                ? "Pinned from your favourites. "
-                : "Chosen as the featured copy in your composition. "}
-              The card object is shown as saved; the controls sit outside it.
-            </p>
-            <div class="profile-feature__actions">
-              <a class="btn btn-primary btn-sm" href={`/play/card/${featured.id}`}>
-                Inspect this copy
-              </a>
-              <a class="btn btn-secondary btn-sm" href="/play/collection">
-                Manage favourites
-              </a>
+      <a class="btn btn-secondary btn-sm" href="#customise">
+        Customise
+      </a>
+    </CollectorBoard>
+    <section class="profile-section">
+      <h2 class="profile-section__title">Your collection in {ctx.tenant.name}</h2>
+      <p class="mt-2 mb-4 text-sm">
+        Only you see these totals. Copies include cards reserved for trades.
+      </p>
+      {totals.copies || totals.earned ? (
+        <dl class="profile-stats">
+          {Object.entries({
+            Copies: totals.copies,
+            Subjects: totals.subjects,
+            "Distinct prints": totals.finishes,
+            "Complete rosters": totals.complete,
+            "Lifetime badges": totals.earned,
+          }).map(([label, total]) => (
+            <div>
+              <dt>{label}</dt>
+              <dd>{total.toLocaleString("en-AU")}</dd>
             </div>
-          </div>
-        </>
-      ) : (
-        <div class="profile-feature__empty">
-          <Mascot expression="curious" size={128} class="empty-mascot" />
-          <div>
-            <p class="display-sm text-2xl">No favourite pinned yet.</p>
-            <p class="mt-2 text-sm">
-              Favourite a card in your collection and it becomes the featured specimen here.
-            </p>
-            <a class="btn btn-primary btn-sm mt-4" href="/play/collection">
-              Choose a card
-            </a>
-          </div>
-        </div>
-      )
-    }
-  </section>
-
-  <section class="profile-section">
-    <div class="profile-section__head">
-      <div>
-        <h2 class="profile-section__title">Your shelf</h2>
-      </div>
-      <a class="profile-section__link" href="/play/collection">Manage favourites →</a>
-    </div>
-    {
-      binderCards.length ? (
-        <>
-          {showcase.length ? (
-            <div class="profile-showcase profile-showcase--rest">
-              {showcase.map((card) => (
-                <ProfileCard card={shelfCard(card)} />
-              ))}
-            </div>
-          ) : (
-            <p class="profile-section__lede profile-showcase-note">
-              Pin more favourites to fill this shelf.
-            </p>
-          )}
-          <div class="profile-showcase profile-showcase--binder">
-            {binderCards.map((card) => (
-              <ProfileCard card={shelfCard(card)} />
-            ))}
-          </div>
-        </>
-      ) : (
-        <div class="empty mt-5">
-          <Mascot expression="pleased" size={108} class="empty-mascot" />
-          <div>
-            <p class="display-sm text-2xl">Your shelf is waiting.</p>
-            <p class="mt-2 text-sm">
-              Favourite more cards to arrange a small public-safe showcase.
-            </p>
-          </div>
-        </div>
-      )
-    }
-  </section>
-
-  {
-    profile.fallbackNotes.length ? (
+          ))}
+        </dl>
+      ) : null}
+      <nav class="flex gap-4 flex-wrap mt-5 underline" aria-label="Manage profile items">
+        <a href="/play/collection">Favourites</a>
+        <a href="/play/collections">Collections</a>
+        <a href="/play/wishlist">Wishlist</a>
+        <a href="/play/achievements">Badges</a>
+        <a href="/account/avatar">Account avatar</a>
+      </nav>
+    </section>
+    {profile.fallbackNotes.length ? (
       <div class="profile-fallback-note" role="status">
         <strong>Some saved choices are unavailable.</strong>
         <ul>
@@ -323,90 +122,52 @@ const starterLooks = [
         </ul>
         <p>Choose a replacement below; nothing else in your profile changed.</p>
       </div>
-    ) : null
-  }
+    ) : null}
 
-  <ProfileCustomiser
-    client:load
-    displayName={user.displayName}
-    avatar={avatar}
-    initialLook={prefs.profile_look}
-    initialBio={prefs.profile_bio}
-    looks={starterLooks}
-    presentation={profile}
-    options={profileOptions}
-  />
+    <ProfileCustomiser
+      client:load
+      displayName={user.displayName}
+      avatar={avatar}
+      initialLook={prefs.profile_look}
+      initialBio={prefs.profile_bio}
+      looks={starterLooks}
+      presentation={profile}
+      options={profileOptions}
+    />
 
-  <section class="profile-section">
-    <div class="profile-section__head">
-      <div>
-        <h2 class="profile-section__title">What you have unlocked</h2>
-      </div>
-      <a class="profile-section__link" href="/play/achievements">All achievements →</a>
-    </div>
-    {
-      profile.badges.length ? (
-        <div class="profile-badges">
-          {profile.badges.map((item) => (
-            <div class="profile-badge">
-              <AchievementBadge
-                artKey={item.artKey}
-                name={item.name}
-                category={item.category}
-                earned
-                size={48}
-                emblemUrl={item.collectionLogoUrl}
-              />
-              <div class="min-w-0">
-                <p class="profile-badge__name">{item.name}</p>
-                <p class="profile-badge__meta">{item.category} · earned</p>
-              </div>
-            </div>
-          ))}
+    <section class="profile-section">
+      <div class="profile-section__head">
+        <div>
+          <h2 class="profile-section__title">Shared links</h2>
         </div>
-      ) : (
-        <div class="empty mt-5">
-          <div>
-            <p class="display-sm text-2xl">Your first badge is one capsule away.</p>
-            <p class="mt-2 text-sm">Open a capsule or complete a daily mission to begin.</p>
-            <a class="btn btn-primary btn-sm mt-4" href="/play/draw">Open a capsule</a>
-          </div>
-        </div>
-      )
-    }
-  </section>
-
-  <section class="profile-section">
-    <div class="profile-section__head">
-      <div>
-        <h2 class="profile-section__title">Worlds in your library</h2>
-      </div>
-      <a class="profile-section__link" href="/play/collections">All collections →</a>
-    </div>
-    <div class="profile-worlds">
-      {displayedWorlds.map((collection) => (
-        <a class="profile-world" href={`/play/collection?collection=${collection.slug}`}>
-          {collection.logo_url ? (
-            <img src={collection.logo_url} alt="" width="40" height="40" loading="lazy" />
-          ) : (
-            <span class="profile-world__mark" aria-hidden="true">
-              {collection.name.charAt(0)}
-            </span>
-          )}
-          <span class="min-w-0">{collection.name}</span>
+        <a class="profile-section__link" href="/play/preferences">
+          Sharing settings →
         </a>
-      ))}
-    </div>
-  </section>
-
-  <section class="profile-section">
-    <div class="profile-section__head">
-      <div>
-        <h2 class="profile-section__title">Shared links</h2>
       </div>
-      <a class="profile-section__link" href="/play/preferences">Sharing settings →</a>
-    </div>
-    <ShareManager client:load initial={shares} />
-  </section>
+      <ShareManager client:load initial={shares} />
+    </section>
   </div>
 </PlayerLayout>
+
+<style>
+  .profile-stats {
+    grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+    overflow-wrap: anywhere;
+  }
+  .profile-stats dt {
+    font: inherit;
+    letter-spacing: normal;
+    text-transform: none;
+    font-size: 0.95rem;
+  }
+  .profile-stats div {
+    background: none;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+  }
+  .profile-section__title {
+    letter-spacing: normal;
+    text-transform: none;
+  }
+</style>

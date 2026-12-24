@@ -89,6 +89,7 @@ export const profileOptionsFixture: ProfilePresentationOptions = {
 };
 
 export const profilePresentationFixture: ResolvedProfilePresentation = {
+  collections: [], wishes: [],
   version: 1,
   avatar: {
     kind: "default",

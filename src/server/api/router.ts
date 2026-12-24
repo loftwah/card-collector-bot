@@ -858,6 +858,9 @@ export async function routeApi(request: Request, ctx: Ctx, path: string): Promis
             effect: z.enum(PROFILE_EFFECTS),
             featuredInstanceId: idSchema.nullable().optional(),
             favouriteInstanceIds: z.array(idSchema).max(8).optional(),
+            sections: z.array(z.enum(["favourites","collections","badges","wishes"])).max(4).optional(),
+            collectionIds:z.array(idSchema).max(4).optional(),
+            wishIds:z.array(idSchema).max(4).optional(),
             badgeIds: z.array(z.string().max(80)).max(6).optional(),
           })
           .optional(),

@@ -1,3 +1,5 @@
+export const PROFILE_SECTIONS = ["favourites", "collections", "badges", "wishes"] as const;
+export type ProfileSection = (typeof PROFILE_SECTIONS)[number];
 export const PROFILE_FRAMES = ["none", "hairline", "double", "signal"] as const;
 export const PROFILE_AVATAR_DECORATIONS = ["none", "ring", "corner", "stamp"] as const;
 export const PROFILE_NAME_TREATMENTS = ["plain", "wide", "boxed"] as const;
@@ -18,6 +20,9 @@ export interface ProfilePresentationSelection {
   featuredInstanceId: string | null;
   favouriteInstanceIds: string[];
   badgeIds: string[];
+  sections?: ProfileSection[];
+  collectionIds?: string[];
+  wishIds?: string[];
 }
 
 export const DEFAULT_PROFILE_PRESENTATION: ProfilePresentationSelection = {

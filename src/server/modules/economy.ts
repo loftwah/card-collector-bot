@@ -872,15 +872,7 @@ export async function createShareLink(
       captured_at: nowIso(),
     };
   } else if (kind === "profile") {
-    const [counts, options] = await Promise.all([
-      first<{ cards: number; favourites: number }>(
-        ctx.db,
-        "SELECT COUNT(*) AS cards, COALESCE(SUM(favourite), 0) AS favourites FROM fb_card_instances WHERE tenant_id = ? AND user_id = ? AND status IN ('owned','reserved')",
-        ctx.tenant.id,
-        user.id,
-      ),
-      getProfilePresentationOptions(ctx),
-    ]);
+    const options = await getProfilePresentationOptions(ctx);
     const resolved = resolveProfilePresentation(prefs.profile_presentation, options);
     audience = "member";
     payload = {
@@ -888,18 +880,6 @@ export async function createShareLink(
       display_name: user.displayName,
       profile_look: prefs.profile_look,
       profile_bio: prefs.profile_bio,
-      cards: counts?.cards ?? 0,
-      favourites: counts?.favourites ?? 0,
-      favourite_cards: resolved.favourites.map((copy) => ({
-        name: copy.cardName,
-        variant_name: copy.variantName,
-        render_url: copy.renderUrl,
-      })),
-      badges: resolved.badges.map((badge) => ({
-        name: badge.name,
-        art_key: badge.artKey,
-        category: badge.category,
-      })),
       presentation: profileSharePresentation(resolved),
       audience,
       captured_at: nowIso(),

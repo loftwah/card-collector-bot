@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, Check, Loader2, RotateCcw, Save, X } from "lucide-r
 import { ApiClientError, api, describeError } from "@/lib/client";
 import { cn } from "@/lib/utils";
 import {
+  PROFILE_SECTIONS,
   PROFILE_AVATAR_DECORATIONS,
   PROFILE_AVATAR_DECORATION_LABELS,
   PROFILE_EFFECTS,
@@ -44,15 +45,20 @@ function collectionFor(options: ProfilePresentationOptions, key: string) {
 
 function selectedCopies(options: ProfilePresentationOptions, ids: string[]): ProfileCopyView[] {
   const favourites = options.copies.filter((copy) => copy.favourite);
-  if (!ids.length) return favourites.slice(0, 8);
+
   const byId = new Map(favourites.map((copy) => [copy.id, copy]));
-  return ids.map((id) => byId.get(id)).filter((copy): copy is ProfileCopyView => Boolean(copy)).slice(0, 8);
+  return ids
+    .map((id) => byId.get(id))
+    .filter((copy): copy is ProfileCopyView => Boolean(copy))
+    .slice(0, 8);
 }
 
 function selectedBadges(options: ProfilePresentationOptions, ids: string[]) {
-  if (!ids.length) return options.badges.slice(0, 6);
   const byId = new Map(options.badges.map((badge) => [badge.id, badge]));
-  return ids.map((id) => byId.get(id)).filter((badge): badge is ProfilePresentationOptions["badges"][number] => Boolean(badge)).slice(0, 6);
+  return ids
+    .map((id) => byId.get(id))
+    .filter((badge): badge is ProfilePresentationOptions["badges"][number] => Boolean(badge))
+    .slice(0, 6);
 }
 
 function move<T>(items: T[], index: number, direction: -1 | 1): T[] {
@@ -84,13 +90,13 @@ function ProfilePreview({
   const portrait = collectionFor(options, draft.portrait);
   const banner = collectionFor(options, draft.banner);
   const uploadedBanner = options.memberBanner?.src ?? null;
-  const featured =
-    options.copies.find((copy) => copy.id === draft.featuredInstanceId) ??
-    options.copies.find((copy) => copy.favourite) ??
-    options.copies[0] ??
-    null;
-  const favourites = selectedCopies(options, draft.favouriteInstanceIds).filter((copy) => copy.id !== featured?.id);
-  const badges = selectedBadges(options, draft.badgeIds);
+  const featured = options.copies.find((copy) => copy.id === draft.featuredInstanceId) ?? null;
+  const favourites = (
+    draft.sections?.includes("favourites")
+      ? selectedCopies(options, draft.favouriteInstanceIds)
+      : []
+  ).filter((copy) => copy.id !== featured?.id);
+  const badges = draft.sections?.includes("badges") ? selectedBadges(options, draft.badgeIds) : [];
   const bannerUrl = draft.banner === "upload" ? uploadedBanner : (banner?.bannerUrl ?? null);
 
   return (
@@ -104,7 +110,9 @@ function ProfilePreview({
       aria-label="Live profile preview"
     >
       <div className="profile-preview__hero">
-        {bannerUrl ? <img className="profile-preview__banner" src={bannerUrl} alt="" aria-hidden="true" /> : null}
+        {bannerUrl ? (
+          <img className="profile-preview__banner" src={bannerUrl} alt="" aria-hidden="true" />
+        ) : null}
         <div className="profile-preview__identity">
           <span className="profile-avatar profile-avatar--image" aria-hidden="true">
             <img
@@ -124,7 +132,12 @@ function ProfilePreview({
               {look} · {featured ? "featured copy" : "no featured copy"}
             </p>
             <p className="profile-affinity">
-              <img src={portrait?.logoUrl ?? "/avatars/default/keeper-256.png"} alt="" width="18" height="18" />
+              <img
+                src={portrait?.logoUrl ?? "/avatars/default/keeper-256.png"}
+                alt=""
+                width="18"
+                height="18"
+              />
               <span>{portrait?.name ?? "Foilbury Keeper"}</span>
             </p>
           </div>
@@ -137,7 +150,12 @@ function ProfilePreview({
           <>
             <div className="profile-preview__card">
               {featured.renderUrl ? (
-                <img src={featured.renderUrl} alt={`${featured.cardName} preview`} width="300" height="420" />
+                <img
+                  src={featured.renderUrl}
+                  alt={`${featured.cardName} preview`}
+                  width="300"
+                  height="420"
+                />
               ) : (
                 <span className="card-face-fallback">{featured.cardName.charAt(0)}</span>
               )}
@@ -164,8 +182,14 @@ function ProfilePreview({
             {favourites.length ? (
               favourites.slice(0, 4).map((copy) => (
                 <div className="profile-preview__shelf-card" key={copy.id}>
-                  {copy.thumbnailUrl ?? copy.renderUrl ? (
-                    <img src={copy.thumbnailUrl ?? copy.renderUrl ?? ""} alt="" width="120" height="168" loading="lazy" />
+                  {(copy.thumbnailUrl ?? copy.renderUrl) ? (
+                    <img
+                      src={copy.thumbnailUrl ?? copy.renderUrl ?? ""}
+                      alt=""
+                      width="120"
+                      height="168"
+                      loading="lazy"
+                    />
                   ) : (
                     <span className="card-face-fallback">{copy.cardName.charAt(0)}</span>
                   )}
@@ -210,19 +234,44 @@ export default function ProfileCustomiser({
   options: ProfilePresentationOptions;
 }) {
   const savedBase = useMemo(
-    () => ({ look: initialLook, bio: initialBio, selection: presentation.selection, version: presentation.version }),
+    () => ({
+      look: initialLook,
+      bio: initialBio,
+      selection: {
+        ...presentation.selection,
+        sections: presentation.selection.sections ?? [...PROFILE_SECTIONS],
+        favouriteInstanceIds: presentation.favourites.map((c) => c.id),
+        badgeIds: presentation.badges.map((c) => c.id),
+        collectionIds: presentation.collections.map((c) => c.id),
+        wishIds: presentation.wishes.map((w) => w.id),
+        featuredInstanceId: presentation.featured?.id ?? null,
+      },
+      version: presentation.version,
+    }),
     [initialLook, initialBio, presentation.selection, presentation.version],
   );
   const [look, setLook] = useState(initialLook);
   const [bio, setBio] = useState(initialBio);
-  const [draft, setDraft] = useState<ProfilePresentationSelection>(presentation.selection);
-  const [saved, setSaved] = useState(savedBase);
+  const [draft, setDraft] = useState<ProfilePresentationSelection>(savedBase.selection);
+  const [saved, setSaved] = useState<{
+    look: string;
+    bio: string;
+    selection: ProfilePresentationSelection;
+    version: number;
+  }>(savedBase);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [stale, setStale] = useState(false);
   const [previewMode, setPreviewMode] = useState<"compact" | "full">("full");
 
+  const sections = draft.sections ?? [...PROFILE_SECTIONS];
+  const titles = {
+    favourites: "Favourite shelf",
+    collections: "Collections",
+    badges: "Badges",
+    wishes: "Wishlist",
+  };
   const portraitOptions = options.collections.filter((collection) => Boolean(collection.logoUrl));
   const bannerOptions = options.collections.filter((collection) => Boolean(collection.bannerUrl));
   const favouriteCopies = options.copies.filter((copy) => copy.favourite);
@@ -232,10 +281,17 @@ export default function ProfileCustomiser({
     look !== saved.look ||
     bio !== saved.bio ||
     JSON.stringify(draft) !== JSON.stringify(saved.selection);
-  const remainingFavourites = favouriteCopies.filter((copy) => !currentFavourites.some((item) => item.id === copy.id));
-  const remainingBadges = options.badges.filter((badge) => !currentBadges.some((item) => item.id === badge.id));
+  const remainingFavourites = favouriteCopies.filter(
+    (copy) => !currentFavourites.some((item) => item.id === copy.id),
+  );
+  const remainingBadges = options.badges.filter(
+    (badge) => !currentBadges.some((item) => item.id === badge.id),
+  );
 
-  function update<K extends keyof ProfilePresentationSelection>(key: K, value: ProfilePresentationSelection[K]) {
+  function update<K extends keyof ProfilePresentationSelection>(
+    key: K,
+    value: ProfilePresentationSelection[K],
+  ) {
     setDraft((current) => ({ ...current, [key]: value }));
     setError("");
     setNotice("");
@@ -262,7 +318,9 @@ export default function ProfileCustomiser({
         version: latest.profile_presentation_version,
       });
       setStale(false);
-      setNotice("Loaded the latest saved profile. Your unsaved edits are still here; save them to apply.");
+      setNotice(
+        "Loaded the latest saved profile. Your unsaved edits are still here; save them to apply.",
+      );
     } catch (cause) {
       setError(describeError(cause));
     } finally {
@@ -296,16 +354,8 @@ export default function ProfileCustomiser({
       setLook(result.profile_look ?? look);
       setStale(false);
       setNotice("Profile saved. The composition, featured copy and shelf order are now live.");
-      const page = document.querySelector<HTMLElement>(".profile-page");
-      if (page) {
-        page.dataset.profileLook = result.profile_look ?? look;
-        page.dataset.profileFrame = nextSelection.frame;
-        page.dataset.avatarDecoration = nextSelection.avatarDecoration;
-        page.dataset.nameTreatment = nextSelection.nameTreatment;
-        page.dataset.profileEffect = nextSelection.effect;
-      }
-      const bioNode = document.querySelector<HTMLElement>("[data-profile-bio]");
-      if (bioNode) bioNode.textContent = result.profile_bio ?? bio.trim();
+      history.replaceState(history.state, "", "#collector");
+      window.location.reload();
     } catch (cause) {
       if (cause instanceof ApiClientError && cause.code === "profile_presentation_stale") {
         setStale(true);
@@ -332,8 +382,8 @@ export default function ProfileCustomiser({
         <div>
           <h2 className="profile-section__title">Customise your profile</h2>
           <p className="profile-section__lede">
-            Mix independent pieces, choose the exact copy you want to feature and arrange the shelf.
-            Preview stays local until you save.
+            Pick a copy, then choose what to show beside it. Changes stay on this page until you
+            save.
           </p>
         </div>
         <span className="badge">Saved to this Bot</span>
@@ -344,7 +394,13 @@ export default function ProfileCustomiser({
           <p>{error}</p>
           {stale ? (
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button type="button" size="sm" variant="secondary" onClick={loadLatest} disabled={busy}>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={loadLatest}
+                disabled={busy}
+              >
                 Load latest saved profile
               </Button>
               <span className="text-sm">Your edits remain in the editor.</span>
@@ -366,7 +422,10 @@ export default function ProfileCustomiser({
               {looks.map((option) => (
                 <label
                   key={option.key}
-                  className={cn("profile-look profile-look-choice", look === option.key && "is-selected")}
+                  className={cn(
+                    "profile-look profile-look-choice",
+                    look === option.key && "is-selected",
+                  )}
                   data-look={option.key}
                   data-selected={look === option.key}
                 >
@@ -393,7 +452,10 @@ export default function ProfileCustomiser({
             <legend>Collector portrait</legend>
             <label className="field">
               <span>Collection affinity</span>
-              <select value={draft.portrait} onChange={(event) => update("portrait", event.target.value)}>
+              <select
+                value={draft.portrait}
+                onChange={(event) => update("portrait", event.target.value)}
+              >
                 <option value="mascot">Foilbury Keeper</option>
                 {portraitOptions.map((collection) => (
                   <option key={collection.id} value={`collection:${collection.id}`}>
@@ -403,7 +465,8 @@ export default function ProfileCustomiser({
               </select>
             </label>
             <p className="profile-customiser__hint">
-              Separate from your account avatar. A collection mark shows affinity; it does not claim ownership of a card or collection.
+              Separate from your account avatar. A collection mark shows affinity; it does not claim
+              ownership of a card or collection.
             </p>
             <a className="btn btn-ghost btn-sm" href="/account/avatar">
               Change account avatar
@@ -414,7 +477,10 @@ export default function ProfileCustomiser({
             <legend>Banner</legend>
             <label className="field">
               <span>Banner artwork</span>
-              <select value={draft.banner} onChange={(event) => update("banner", event.target.value)}>
+              <select
+                value={draft.banner}
+                onChange={(event) => update("banner", event.target.value)}
+              >
                 <option value="none">No banner</option>
                 {options.memberBanner ? <option value="upload">Uploaded banner</option> : null}
                 {bannerOptions.map((collection) => (
@@ -425,7 +491,8 @@ export default function ProfileCustomiser({
               </select>
             </label>
             <p className="profile-customiser__hint">
-              Uploaded banners are private member assets until you explicitly share a profile snapshot.
+              Uploaded banners are private member assets until you explicitly share a profile
+              snapshot.
             </p>
             <a className="btn btn-ghost btn-sm" href="/account/avatar#banner">
               {options.memberBanner ? "Replace banner" : "Upload a banner"}
@@ -502,9 +569,7 @@ export default function ProfileCustomiser({
                 </button>
               ))}
             </div>
-            <p className="profile-customiser__hint">
-              Effects are static and never required to read the card, name or badges.
-            </p>
+            <p className="profile-customiser__hint">The frame and finish stay still.</p>
           </fieldset>
 
           <fieldset className="profile-customiser__group">
@@ -524,12 +589,115 @@ export default function ProfileCustomiser({
               </select>
             </label>
             <p className="profile-customiser__hint">
-              The featured copy must be owned. Choosing it never moves, mints or changes the card.
+              Choose from your newest 120 copies and saved picks. Your print stays first until you
+              change it or give it up.
             </p>
           </fieldset>
 
           <fieldset className="profile-customiser__group">
-            <legend>Favourite shelf order</legend>
+            <legend>Show on your profile</legend>
+            <p>Hidden sections stay out of new shares. Earlier links keep their saved layout.</p>
+            <ol className="profile-order-list">
+              {[...sections, ...PROFILE_SECTIONS.filter((key) => !sections.includes(key))].map(
+                (key, index) => (
+                  <li key={key}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={sections.includes(key)}
+                        onChange={(e) =>
+                          update(
+                            "sections",
+                            e.target.checked
+                              ? [...sections, key]
+                              : sections.filter((k) => k !== key),
+                          )
+                        }
+                      />{" "}
+                      {titles[key]}
+                    </label>
+                    {sections.includes(key) && (
+                      <span className="profile-order-list__actions">
+                        {([-1, 1] as const).map((d) => (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            key={d}
+                            disabled={index + d < 0 || index + d >= sections.length}
+                            aria-label={`Move ${titles[key]} ${d < 0 ? "up" : "down"}`}
+                            onClick={() => update("sections", move(sections, index, d))}
+                          >
+                            {d < 0 ? "↑" : "↓"}
+                          </button>
+                        ))}
+                      </span>
+                    )}
+                  </li>
+                ),
+              )}
+            </ol>
+          </fieldset>
+          {(["collectionIds", "wishIds"] as const).map((key) => {
+            const title = key === "collectionIds" ? "Collections" : "Wishlist";
+            const available =
+              key === "collectionIds" ? options.collections : (options.wishes ?? []);
+            const ids = draft[key] ?? [];
+            return (
+              <fieldset key={key} className="profile-customiser__group">
+                <legend>{title} · up to four</legend>
+                {ids.map((id, index) => (
+                  <div className="flex flex-wrap items-center gap-2" key={id}>
+                    <span>{available.find((item) => item.id === id)?.name}</span>
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      type="button"
+                      aria-label={`Move ${available.find((item) => item.id === id)?.name} up in ${title}`}
+                      disabled={!index}
+                      onClick={() => update(key, move(ids, index, -1))}
+                    >
+                      Move up
+                    </button>
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      type="button"
+                      aria-label={`Remove ${available.find((item) => item.id === id)?.name} from ${title}`}
+                      onClick={() =>
+                        update(
+                          key,
+                          ids.filter((x) => x !== id),
+                        )
+                      }
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+                {available.length > ids.length && ids.length < 4 ? (
+                  <label className="field">
+                    <span>Add to {title.toLowerCase()}</span>
+                    <select
+                      value=""
+                      onChange={(e) => {
+                        if (e.target.value) update(key, [...ids, e.target.value]);
+                      }}
+                    >
+                      <option value="">Choose an item</option>
+                      {available
+                        .filter((x) => !ids.includes(x.id))
+                        .map((x) => (
+                          <option key={x.id} value={x.id}>
+                            {x.name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                ) : null}
+                {!available.length && <a href="/play/collections">Explore collections</a>}
+              </fieldset>
+            );
+          })}
+          <fieldset className="profile-customiser__group">
+            <legend>Favourite shelf order · up to eight</legend>
             {currentFavourites.length ? (
               <ol className="profile-order-list">
                 {currentFavourites.map((copy, index) => (
@@ -545,7 +713,12 @@ export default function ProfileCustomiser({
                         type="button"
                         className="icon-button"
                         aria-label={`Move ${copy.cardName} up`}
-                        onClick={() => update("favouriteInstanceIds", move(currentFavourites, index, -1).map((item) => item.id))}
+                        onClick={() =>
+                          update(
+                            "favouriteInstanceIds",
+                            move(currentFavourites, index, -1).map((item) => item.id),
+                          )
+                        }
                         disabled={index === 0}
                       >
                         <ArrowUp size={14} aria-hidden="true" />
@@ -554,7 +727,12 @@ export default function ProfileCustomiser({
                         type="button"
                         className="icon-button"
                         aria-label={`Move ${copy.cardName} down`}
-                        onClick={() => update("favouriteInstanceIds", move(currentFavourites, index, 1).map((item) => item.id))}
+                        onClick={() =>
+                          update(
+                            "favouriteInstanceIds",
+                            move(currentFavourites, index, 1).map((item) => item.id),
+                          )
+                        }
                         disabled={index === currentFavourites.length - 1}
                       >
                         <ArrowDown size={14} aria-hidden="true" />
@@ -566,7 +744,9 @@ export default function ProfileCustomiser({
                         onClick={() =>
                           update(
                             "favouriteInstanceIds",
-                            currentFavourites.filter((item) => item.id !== copy.id).map((item) => item.id),
+                            currentFavourites
+                              .filter((item) => item.id !== copy.id)
+                              .map((item) => item.id),
                           )
                         }
                         disabled={currentFavourites.length <= 1}
@@ -579,17 +759,20 @@ export default function ProfileCustomiser({
               </ol>
             ) : (
               <p className="profile-customiser__hint">
-                Favourite cards in your collection first; they become the shelf you can reorder here.
+                Choose from your favourites below. Removing a card here keeps it in your favourites.
               </p>
             )}
-            {remainingFavourites.length ? (
+            {currentFavourites.length < 8 && remainingFavourites.length ? (
               <label className="field">
                 <span>Add a favourite</span>
                 <select
                   value=""
                   onChange={(event) => {
                     if (!event.target.value) return;
-                    update("favouriteInstanceIds", [...currentFavourites.map((item) => item.id), event.target.value]);
+                    update("favouriteInstanceIds", [
+                      ...currentFavourites.map((item) => item.id),
+                      event.target.value,
+                    ]);
                   }}
                 >
                   <option value="">Choose a favourite</option>
@@ -618,7 +801,12 @@ export default function ProfileCustomiser({
                         type="button"
                         className="icon-button"
                         aria-label={`Move ${badge.name} up`}
-                        onClick={() => update("badgeIds", move(currentBadges, index, -1).map((item) => item.id))}
+                        onClick={() =>
+                          update(
+                            "badgeIds",
+                            move(currentBadges, index, -1).map((item) => item.id),
+                          )
+                        }
                         disabled={index === 0}
                       >
                         <ArrowUp size={14} aria-hidden="true" />
@@ -627,7 +815,12 @@ export default function ProfileCustomiser({
                         type="button"
                         className="icon-button"
                         aria-label={`Move ${badge.name} down`}
-                        onClick={() => update("badgeIds", move(currentBadges, index, 1).map((item) => item.id))}
+                        onClick={() =>
+                          update(
+                            "badgeIds",
+                            move(currentBadges, index, 1).map((item) => item.id),
+                          )
+                        }
                         disabled={index === currentBadges.length - 1}
                       >
                         <ArrowDown size={14} aria-hidden="true" />
@@ -639,7 +832,9 @@ export default function ProfileCustomiser({
                         onClick={() =>
                           update(
                             "badgeIds",
-                            currentBadges.filter((item) => item.id !== badge.id).map((item) => item.id),
+                            currentBadges
+                              .filter((item) => item.id !== badge.id)
+                              .map((item) => item.id),
                           )
                         }
                         disabled={currentBadges.length <= 1}
@@ -655,14 +850,17 @@ export default function ProfileCustomiser({
                 Earn a badge and it becomes available here. Only earned badges can be selected.
               </p>
             )}
-            {remainingBadges.length ? (
+            {currentBadges.length < 6 && remainingBadges.length ? (
               <label className="field">
                 <span>Add a badge</span>
                 <select
                   value=""
                   onChange={(event) => {
                     if (!event.target.value) return;
-                    update("badgeIds", [...currentBadges.map((item) => item.id), event.target.value]);
+                    update("badgeIds", [
+                      ...currentBadges.map((item) => item.id),
+                      event.target.value,
+                    ]);
                   }}
                 >
                   <option value="">Choose an earned badge</option>
@@ -726,7 +924,8 @@ export default function ProfileCustomiser({
             mode={previewMode}
           />
           <p className="profile-customiser__hint">
-            This preview uses your real name, saved artwork and owned copies. Nothing changes until you save.
+            Section order · {sections.map((k) => titles[k]).join(" → ") || "None"}. Empty sections
+            stay hidden.
           </p>
         </aside>
       </div>
@@ -740,7 +939,11 @@ export default function ProfileCustomiser({
             <RotateCcw size={15} aria-hidden="true" /> Discard changes
           </Button>
           <Button type="button" onClick={save} disabled={busy || !dirty}>
-            {busy ? <Loader2 className="animate-spin" size={15} aria-hidden="true" /> : <Save size={15} aria-hidden="true" />}
+            {busy ? (
+              <Loader2 className="animate-spin" size={15} aria-hidden="true" />
+            ) : (
+              <Save size={15} aria-hidden="true" />
+            )}
             {busy ? "Saving" : "Save profile"}
           </Button>
         </div>

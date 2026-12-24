@@ -1,3 +1,4 @@
+import { visibleBoard } from "./profile-board";
 import type { Ctx } from "../context";
 import { all, first } from "../db";
 import { sha256Hex } from "../ids";
@@ -208,6 +209,12 @@ export async function resolveShareView(ctx: Ctx, rawToken: string): Promise<Shar
     }
   }
 
+  if (visible && link.kind === "profile") {
+    const board = payload.presentation;
+    payload.presentation = board?.portrait && board?.banner && Array.isArray(board.badges) && Array.isArray(board.favourites)
+      ? await visibleBoard(ctx, link.user_id, board) : null;
+    for (const key of ["cards", "favourites", "favourite_cards", "badges"]) delete payload[key];
+  }
   return {
     active,
     visible,

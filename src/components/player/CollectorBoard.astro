@@ -1,0 +1,535 @@
+---
+import AchievementBadge from "./AchievementBadge.astro";
+import type { ProfileSharePresentation } from "../../server/modules/profile-presentation";
+import { PROFILE_SECTIONS } from "../../lib/profile-presentation";
+interface Props {
+  board: ProfileSharePresentation;
+  avatar: string;
+  name: string;
+  bio: string;
+  look: string;
+  banner: string | null;
+  owner?: boolean;
+  hasCopies?: boolean;
+  chosen?: boolean;
+  serial?: string;
+  copyId?: string;
+}
+const {
+  board,
+  avatar,
+  name,
+  bio,
+  look,
+  banner,
+  owner = false,
+  hasCopies,
+  chosen,
+  serial,
+  copyId,
+} = Astro.props;
+const card = board.featured;
+const sections = board.sections ?? PROFILE_SECTIONS;
+const favourites = board.favourites.filter(
+  (c) => !card || c.card_id !== card.card_id || c.render_url !== card.render_url,
+);
+
+const names = {
+  favourites: board.selectedFavourites ? "Pinned favourites" : "Recent favourites",
+  badges: board.selectedBadges ? "Chosen badges" : "Earned badges",
+  collections: "Collections",
+  wishes: "On the wishlist",
+};
+const items = {
+  favourites,
+  collections: board.collections ?? [],
+  badges: board.badges,
+  wishes: board.wishes ?? [],
+};
+const Print = owner && copyId ? "a" : "div";
+const Title = owner ? "h1" : "h2";
+---
+
+<article
+  class="exhibit"
+  data-look={look}
+  data-frame={board.frame}
+  data-effect={board.effect}
+  data-decor={board.avatar_decoration}
+  data-name={board.name_treatment}
+>
+  <div class="exhibit-toolbar">
+    <label>
+      <input type="checkbox" /> Compact view
+    </label>
+    <slot />
+  </div>
+  <div class="exhibit-sheet">
+    {banner && <img src={banner} alt="" class="exhibit-banner" />}
+    <div class="exhibit-intro">
+      <div class="exhibit-person">
+        <div class="exhibit-id">
+          <img
+            class="exhibit-avatar"
+            width="80"
+            height="80"
+            src={avatar}
+            alt=""
+            data-avatar-img
+            data-fallback-src="/avatars/default/keeper-256.png"
+          />
+          <Title>{name}</Title>
+        </div>
+        {board.portrait?.kind === "collection" && board.portrait.image_url && (
+          <p class="emblem">
+            <img src={board.portrait.image_url} alt="" />
+            {board.portrait.label}
+          </p>
+        )}
+        {bio && <blockquote>{bio}</blockquote>}
+        {!card && owner && (
+          <div>
+            <h2>Which card would you show first?</h2>
+            <a class="btn btn-secondary" href={hasCopies ? "#customise" : "/play/collection"}>
+              {hasCopies ? "Choose a featured print" : "Choose a favourite"}
+            </a>
+          </div>
+        )}
+        {card && (
+          <div class="exhibit-title">
+            {card.collection_name && (
+              <p class="emblem">
+                {card.collection_logo_url && <img src={card.collection_logo_url} alt="" />}
+                {card.collection_name}
+              </p>
+            )}
+            <h2>{card.card_name}</h2>
+            <p>{[...new Set([card.variant_name, card.finish])].filter(Boolean).join(" · ")}</p>
+            {owner && copyId && (
+              <a href={`/play/card/${copyId}`}>
+                {chosen ? "Inspect pinned copy" : "Inspect suggested copy"} <span>{serial}</span> →
+              </a>
+            )}
+          </div>
+        )}
+        {!owner && (
+          <p class="captured">Saved at the time of sharing. The collection may have changed.</p>
+        )}
+      </div>
+      {card && (
+        <Print
+          class="exhibit-art"
+          href={owner && copyId ? `/play/card/${copyId}` : undefined}
+          aria-label={
+            owner && copyId ? `Inspect ${card.card_name}, ${card.finish}, ${serial}` : undefined
+          }
+        >
+          {card.render_url ? (
+            <img
+              width="750"
+              height="1050"
+              src={card.render_url}
+              alt={`${card.card_name}, ${card.finish}`}
+            />
+          ) : (
+            <p>Print image unavailable</p>
+          )}
+        </Print>
+      )}
+    </div>
+    {sections.map(
+      (key) =>
+        items[key]?.length > 0 && (
+          <section class="exhibit-section" data-shelf={key}>
+            <h2>{names[key]}</h2>
+            <div class="exhibit-row">
+              {key === "favourites" &&
+                favourites.map((c) => (
+                  <figure>
+                    {c.render_url && <img class="print" src={c.render_url} alt="" loading="lazy" />}
+                    <figcaption>
+                      {c.card_name}
+                      <small>{c.finish}</small>
+                    </figcaption>
+                  </figure>
+                ))}
+              {key === "wishes" &&
+                items.wishes.map((c) => (
+                  <figure>
+                    {c.image && <img class="print" src={c.image} alt="" loading="lazy" />}
+                    <figcaption>
+                      {c.name}
+                      <small>{c.finish ?? "Any finish"}</small>
+                    </figcaption>
+                  </figure>
+                ))}
+              {key === "collections" &&
+                items.collections.map((c) => (
+                  <figure>
+                    {(c.logoUrl || c.bannerUrl) && (
+                      <img class="mark" src={c.logoUrl ?? c.bannerUrl!} alt="" />
+                    )}
+                    <figcaption>{c.name}</figcaption>
+                  </figure>
+                ))}
+              {key === "badges" &&
+                board.badges.map((b) => (
+                  <figure>
+                    <AchievementBadge
+                      name={b.name}
+                      artKey={b.art_key}
+                      earned
+                      size={72}
+                      emblemUrl={b.collection_logo_url}
+                    />
+                    <figcaption>{b.name}</figcaption>
+                  </figure>
+                ))}
+            </div>
+          </section>
+        ),
+    )}
+  </div>
+</article>
+<script>
+  function handleMissingArtwork() {
+    for (const image of document.querySelectorAll<HTMLImageElement>(
+      ".exhibit-sheet img:not(.exhibit-avatar)",
+    )) {
+      const failed = () => {
+        if (image.parentElement?.classList.contains("exhibit-art"))
+          image.replaceWith("Print image unavailable");
+        else image.hidden = true;
+      };
+      if (image.complete && !image.naturalWidth) failed();
+      else image.addEventListener("error", failed, { once: true });
+    }
+  }
+  handleMissingArtwork();
+  document.addEventListener("astro:page-load", handleMissingArtwork);
+</script>
+<style>
+  .exhibit img[hidden] {
+    display: none;
+  }
+  .exhibit :is(.emblem, figcaption, .mark, .exhibit-title) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  @container (min-width:38.01rem) {
+    [data-look="night"] .exhibit-art {
+      grid-row: 1;
+      grid-column: 1;
+    }
+    [data-look="binder"] .exhibit-person {
+      border-left: 3px double currentColor;
+      padding-left: var(--pad);
+    }
+  }
+  .exhibit:has(input:checked) .exhibit-art img {
+    width: min(9rem, 45cqw);
+  }
+  .exhibit:has(input:checked) .exhibit-id :is(h1, h2) {
+    font-size: 1.4rem;
+  }
+  .exhibit:has(input:checked) .exhibit-title h2 {
+    font-size: 1.25rem;
+  }
+  .exhibit:has(input:checked) .exhibit-title {
+    text-align: center;
+  }
+  .exhibit:has(input:checked) .exhibit-title .emblem {
+    justify-content: center;
+  }
+  .exhibit:has(input:checked) .exhibit-row {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr));
+  }
+  .exhibit:has(input:checked) .exhibit-row img {
+    max-width: 6rem;
+  }
+  .exhibit:has(input:checked) .exhibit-section {
+    padding: 0.9rem 0;
+  }
+  .exhibit:has(input:checked) .exhibit-section h2 {
+    font-size: 1.12rem;
+  }
+  .exhibit:has(input:checked) blockquote {
+    display: none;
+  }
+
+  .exhibit {
+    color: var(--ink);
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  .exhibit-toolbar,
+  .exhibit-toolbar label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+  }
+  .exhibit-toolbar {
+    padding: 0.4rem 0 0.9rem;
+    font-size: 0.9rem;
+  }
+  .exhibit-toolbar label {
+    min-height: 44px;
+    cursor: pointer;
+    margin-right: auto;
+  }
+  .exhibit-toolbar input {
+    width: 1.1rem;
+    height: 1.1rem;
+    accent-color: currentColor;
+  }
+  .exhibit-sheet {
+    background: var(--paper);
+    color: var(--ink);
+    border-block: 1px solid var(--line);
+    --pad: clamp(1rem, 4vw, 3rem);
+    --divider: color-mix(in srgb, currentColor 22%, transparent);
+    container-type: inline-size;
+  }
+  [data-look="night"] .exhibit-sheet {
+    background: #171929;
+    color: #fafaff;
+  }
+  [data-look="binder"] .exhibit-sheet {
+    background: #f0f3f9;
+    color: #172344;
+    background-image: radial-gradient(#c2cde5 0.8px, transparent 0.8px);
+    background-size: 14px 14px;
+  }
+  [data-look="signal"] .exhibit-sheet {
+    background: #dedffe;
+    color: #17183c;
+  }
+  [data-frame="double"] .exhibit-sheet {
+    border: 5px double currentColor;
+  }
+  [data-frame="hairline"] .exhibit-sheet {
+    border: 1px solid currentColor;
+  }
+  [data-frame="signal"] .exhibit-sheet {
+    border: 3px solid #717edf;
+  }
+  [data-effect="edge"] .exhibit-sheet {
+    box-shadow: inset 0 0 0 2px #737beb;
+  }
+  [data-effect="sheen"] .exhibit-sheet::before {
+    content: "";
+    display: block;
+    height: 5px;
+    background: linear-gradient(100deg, #595fa4, #94dce5, #d8beef, #709df5);
+    pointer-events: none;
+  }
+  .exhibit-banner {
+    display: block;
+    width: 100%;
+    max-height: 18rem;
+    object-fit: contain;
+  }
+  .exhibit-intro {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr);
+    align-items: center;
+    gap: var(--pad);
+    padding: var(--pad);
+  }
+  .exhibit-intro:not(:has(.exhibit-art)) {
+    grid-template-columns: 1fr;
+  }
+  .exhibit-person {
+    display: grid;
+    gap: 1.3rem;
+    min-width: 0;
+  }
+  .exhibit-id {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    min-width: 0;
+  }
+  .exhibit-id :is(h1, h2) {
+    font:
+      500 clamp(1.7rem, 5cqw, 3.5rem)/1.08 "Geist Serif",
+      serif;
+    letter-spacing: -0.035em;
+    min-width: 0;
+  }
+  [data-name="wide"] .exhibit-id :is(h1, h2) {
+    letter-spacing: 0.04em;
+  }
+  [data-name="boxed"] .exhibit-id :is(h1, h2) {
+    border: 1px solid;
+    padding: 0.22em;
+  }
+  .exhibit-avatar {
+    width: clamp(3.4rem, 10cqw, 6rem);
+    height: auto;
+    aspect-ratio: 1;
+    object-fit: contain;
+    border-radius: 50%;
+    flex: none;
+  }
+  [data-decor="ring"] .exhibit-avatar {
+    outline: 2px solid currentColor;
+    outline-offset: 4px;
+  }
+  [data-decor="stamp"] .exhibit-avatar {
+    border-radius: 5px;
+    border: 3px dotted currentColor;
+    padding: 4px;
+  }
+  [data-decor="corner"] .exhibit-avatar {
+    border-radius: 5px;
+    box-shadow: 4px 4px #858de3;
+  }
+  .exhibit-art {
+    display: grid;
+    place-items: center;
+    min-width: 0;
+  }
+  .exhibit-art img,
+  .print {
+    display: block;
+    aspect-ratio: 5/7;
+    object-fit: contain;
+    width: 100%;
+    height: auto;
+  }
+  .exhibit-art img {
+    max-width: min(20rem, 65vw);
+    filter: drop-shadow(0 10px 11px #14132324);
+  }
+  blockquote {
+    font:
+      450 clamp(1.14rem, 2.4cqw, 1.75rem)/1.4 "Geist Serif",
+      serif;
+    max-width: 44ch;
+  }
+  .emblem {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.92rem;
+  }
+  .emblem img {
+    width: 2rem;
+    height: 2rem;
+    object-fit: contain;
+  }
+  .exhibit-title {
+    padding-block-start: 1rem;
+    border-top: 1px solid var(--divider);
+  }
+  .exhibit-title h2,
+  .exhibit-person > div > h2:not(.exhibit-id h2) {
+    font:
+      500 clamp(1.55rem, 3.9cqw, 2.6rem)/1.12 "Geist Serif",
+      serif;
+    margin: 0.6rem 0;
+  }
+  .exhibit-title a {
+    display: inline-block;
+    padding: 0.8rem 0 0.2rem;
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+  .exhibit-title a span {
+    font:
+      0.85em "Geist Mono",
+      monospace;
+  }
+  .exhibit-section {
+    margin-inline: var(--pad);
+    padding-block: 1.55rem;
+    border-top: 1px solid var(--divider);
+  }
+  .exhibit-section h2 {
+    font:
+      500 clamp(1.4rem, 2.7cqw, 2rem)/1.2 "Geist Serif",
+      serif;
+    margin-bottom: 1rem;
+  }
+  .exhibit-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+    gap: 1rem;
+  }
+  .exhibit-row figure {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.65rem;
+    min-width: 0;
+    text-align: center;
+  }
+  figcaption {
+    font-weight: 550;
+    line-height: 1.35;
+  }
+  small,
+  .captured {
+    display: block;
+    font-size: 0.9rem;
+    font-weight: 400;
+  }
+  .mark {
+    height: 5rem;
+    object-fit: contain;
+  }
+  .exhibit:has(input:checked) .exhibit-sheet {
+    max-width: 28rem;
+    margin-inline: auto;
+    --pad: 1rem;
+  }
+  .exhibit:has(input:checked)
+    :is(
+      .exhibit-banner,
+      .exhibit-title a,
+      .exhibit-section ~ .exhibit-section,
+      .exhibit-row figure:nth-child(n + 4)
+    ) {
+    display: none;
+  }
+  @container (max-width:38rem) {
+    .exhibit-intro {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 1rem;
+    }
+    .exhibit-person {
+      display: contents;
+    }
+    .exhibit-id {
+      order: -3;
+    }
+    @container (max-width:13rem) {
+      .exhibit-id {
+        flex-direction: column;
+        align-items: start;
+      }
+    }
+    .exhibit-art {
+      order: -1;
+    }
+    .exhibit-art img {
+      max-width: min(65cqw, 15rem);
+    }
+    .exhibit-person blockquote,
+    .exhibit-person > .emblem {
+      order: -2;
+    }
+    .exhibit-title {
+      padding: 0;
+      border: 0;
+    }
+    .exhibit-row {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1rem 0.7rem;
+    }
+  }
+</style>

@@ -4098,6 +4098,13 @@ html[data-motion="reduced"] .layered-card__effect {
   }
 }
 
+.profile-customiser, .profile-customiser * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.profile-order-list li,.profile-order-list__actions,.profile-customiser__actions {
+  flex-wrap: wrap;
+}
 .profile-customiser__controls {
   display: grid;
   gap: 1rem;
@@ -11948,4 +11955,26 @@ html[data-motion="reduced"] .layered-card__effect {
   .gallery-item:hover .gallery-item__name {
     text-decoration: none;
   }
+}
+
+/* The player shell also has to fit large text on narrow phones. */
+body:has(.profile-page) .player-shell {container-name:profile-head;container-type:inline-size;position:relative}
+@container profile-head (max-width: 19rem) {
+  .player-top,.player-actions {flex-wrap:wrap;gap:.2rem;max-width:100%}
+  .player-nav {position:static;display:flex;flex-wrap:wrap}
+  .player-link,.player-more__summary {white-space:normal;min-height:44px;padding:.3rem}
+}
+.profile-page .share-list {grid-template-columns:minmax(0,1fr)}
+.profile-page .share-row {min-width:0;overflow-wrap:anywhere}
+.profile-page .share-row > div {flex-wrap:wrap;max-width:100%}
+.profile-page .share-row :is(button,.share-row__name){white-space:normal;height:auto;min-width:0}
+.profile-page .share-row button{min-height:44px}
+.profile-page .profile-customiser {container-type:inline-size}
+@container (max-width: 20rem) {
+  .profile-preview__shelf {grid-template-columns:repeat(2,minmax(0,1fr));padding:.45rem}
+  .profile-preview__shelf-card p {white-space:normal}
+  .profile-preview__identity,.profile-customiser__footer,.profile-customiser__actions {flex-wrap:wrap}
+  .profile-preview__feature {grid-template-columns:1fr}
+  .profile-preview__hero,.profile-customiser__preview,.profile-customiser__group,.profile-preview__feature {padding:.45rem}
+  .profile-customiser button {white-space:normal;max-width:100%;height:auto;min-height:44px}
 }

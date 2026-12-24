@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createShareLink, revokeShareLink, updatePreferences } from "../../src/server/modules/economy";
+import { getProfilePresentationOptions, resolveProfilePresentation } from "../../src/server/modules/profile-presentation";
+import { createShareLink, revokeShareLink, updatePreferences, getPreferences } from "../../src/server/modules/economy";
 import { resolveShareView } from "../../src/server/modules/shares";
 import { bootstrap, ctxFor, fixturePool, makeInstance, runtime } from "./helpers";
 import { nowIso } from "../../src/server/db";
@@ -102,8 +103,21 @@ describe("deliberate sharing", () => {
         featuredInstanceId: first,
         favouriteInstanceIds: [second, first],
         badgeIds: ["ach_share_profile"],
+        sections:["badges","favourites"],
       },
     });
+    // A new run of awards pushes both saved copies beyond the normal picker window.
+    await runtime.DB.prepare(`WITH RECURSIVE numbers(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM numbers WHERE n<121)
+      INSERT INTO fb_card_instances (id,tenant_id,user_id,card_id,variant_id,serial,acquired_via,acquired_at,status,favourite,locked,updated_at)
+      SELECT 'award-'||n,tenant_id,user_id,card_id,variant_id,'AWARD-'||n,'test','2099-01-01','owned',1,0,updated_at
+      FROM fb_card_instances,numbers WHERE id=?`).bind(first).run();
+    const saved=await getPreferences(owner);
+    const afterAwards=resolveProfilePresentation(saved.profile_presentation,await getProfilePresentationOptions(owner));
+    expect(afterAwards.featured?.id).toBe(first);
+    expect(afterAwards.favourites.map(item=>item.id)).toEqual([second,first]);
+    expect(afterAwards.badges.map(item=>item.id)).toEqual(["ach_share_profile"]);
+    expect(afterAwards.selection.sections).toEqual(["badges","favourites"]);
+    expect(saved.profile_bio).toBe("Quiet shelves, loud cards.");
     const profile = await createShareLink(owner, { kind: "profile", expiresInDays: 7 });
     expect(profile.preview.presentation).toBeTruthy();
     expect(profile.preview.presentation.featured.card_name).toBe("Test One");
