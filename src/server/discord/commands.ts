@@ -5,10 +5,7 @@ import { newId, sha256Hex } from "../ids";
 import { getInventory } from "../modules/collection";
 import { displayFinish, printTitle as editionPrintTitle } from "../../lib/utils";
 import { claimDailyReward, getEconomy, getPreferences } from "../modules/economy";
-import {
-  getProfilePresentationOptions,
-  resolveProfilePresentation,
-} from "../modules/profile-presentation";
+import {composeProfile} from "../modules/profile-manifest";
 import {
   accountAvatarViewFor,
   defaultAvatarPng,
@@ -1165,20 +1162,13 @@ async function profile(
         scope.collectionIds.includes(achievement.criteria.collection_id)),
   );
   const earned = achievements.filter((achievement) => achievement.state === "earned").length;
-  const scopedBadgeNames = new Set(
+  const scopedBadgeIds = new Set(
     achievements
       .filter((achievement) => achievement.state === "earned")
-      .map((achievement) => achievement.name),
+      .map((achievement) => achievement.id),
   );
-  const [prefs, profileOptions] = await Promise.all([
-    getPreferences(ctx),
-    getProfilePresentationOptions(ctx),
-  ]);
-  const presentation = resolveProfilePresentation(
-    prefs.profile_presentation,
-    profileOptions,
-    prefs.profile_presentation_version,
-  );
+  const prefs = await getPreferences(ctx);
+  const {profile:presentation,manifest} = await composeProfile(ctx,prefs,{scope});
   const featured = presentation.featured;
   const featuredCollectionRow = featured?.collectionId
     ? await first<{ view_audience: string }>(
@@ -1190,7 +1180,7 @@ async function profile(
   const featuredCollectionProgress = featured?.collectionId
     ? await collectionProgress(ctx, featured.collectionId)
     : null;
-  const render = featured ? await profileRenderFor(ctx, featured.id) : null;
+  const render = featured?.renderUrl ? await profileRenderFor(ctx, featured.id, featured.renderUrl) : null;
   const avatar = accountAvatarViewFor(ctx.user);
   let avatarThumb: { attachment?: string; url?: string } | undefined;
   let avatarAttachment: { r2Key: string; filename: string; contentType: string } | undefined;
@@ -1223,8 +1213,8 @@ async function profile(
       (achievement) => achievement.visibility === "public" && achievement.state === "earned",
     ).length,
     isBotAdmin: isBotAdmin(ctx.user!),
-    lookLabel: starterLookLabel(prefs.profile_look),
-    note: prefs.profile_bio || undefined,
+    lookLabel: starterLookLabel(manifest.look),
+    note: manifest.bio || undefined,
     featured: featured
       ? {
           name: featured.cardName,
@@ -1240,9 +1230,7 @@ async function profile(
           audience: featuredCollectionRow?.view_audience as Audience | undefined,
         }
       : undefined,
-    badgeNames: presentation.badges
-      .map((badge) => badge.name)
-      .filter((name) => scopedBadgeNames.has(name)),
+    badgeNames:manifest.board.badges.filter(badge=>scopedBadgeIds.has(badge.id)).map(badge=>badge.name),
     imageAttachment: render ? "foilbury-profile.webp" : undefined,
     attachment: render
       ? {
@@ -1265,6 +1253,7 @@ async function profile(
 async function profileRenderFor(
   ctx: Ctx,
   instanceId: string,
+  renderUrl:string,
 ): Promise<{ r2_key: string; mime: string; width: number; height: number } | null> {
   return first<{ r2_key: string; mime: string; width: number; height: number }>(
     ctx.db,
@@ -1272,9 +1261,10 @@ async function profileRenderFor(
        FROM fb_card_instances ci
        JOIN fb_variant_renders vr ON vr.variant_id = ci.variant_id AND vr.status = 'published'
        JOIN fb_assets a ON a.id = vr.asset_id AND a.tenant_id = vr.tenant_id
-      WHERE ci.id = ? AND ci.tenant_id = ? AND ci.user_id = ? AND ci.status IN ('owned','reserved')
+      WHERE ('/media/render/'||vr.asset_id)=? AND a.archived_at IS NULL AND a.processing_state='ready'
+        AND a.review_status NOT IN ('rejected','placeholder') AND ci.id = ? AND ci.tenant_id = ? AND ci.user_id = ? AND ci.status IN ('owned','reserved')
       LIMIT 1`,
-    instanceId,
+    renderUrl,instanceId,
     ctx.tenant.id,
     ctx.user!.id,
   );
@@ -3007,15 +2997,8 @@ async function tourShare(
       footer: { text: "Explicit completion share · no balance, email or admin controls" },
     };
   } else {
-    const [prefs, profileOptions] = await Promise.all([
-      getPreferences(ctx),
-      getProfilePresentationOptions(ctx),
-    ]);
-    const presentation = resolveProfilePresentation(
-      prefs.profile_presentation,
-      profileOptions,
-      prefs.profile_presentation_version,
-    );
+    const prefs = await getPreferences(ctx);
+    const {profile:presentation,manifest} = await composeProfile(ctx,prefs,{scope});
     const featured = presentation.featured;
     objectId = ctx.user!.id;
     if (channelAudience === "public") {
@@ -3067,7 +3050,7 @@ async function tourShare(
           );
         }
       }
-      render = featured ? await profileRenderFor(ctx, featured.id) : null;
+      render = featured?.renderUrl ? await profileRenderFor(ctx, featured.id, featured.renderUrl) : null;
       const scopedBadgeIds = new Set(
         (await listAchievements(ctx, ctx.user!.id))
           .filter(
@@ -3088,7 +3071,7 @@ async function tourShare(
               .map((badge) => badge.name)
               .slice(0, 6);
       const fields: Array<{ name: string; value: string; inline?: boolean }> = [
-        { name: "Look", value: starterLookLabel(prefs.profile_look), inline: true },
+        { name: "Look", value: starterLookLabel(manifest.look), inline: true },
       ];
       if (featured) {
         const meta =
@@ -3108,10 +3091,10 @@ async function tourShare(
           inline: false,
         });
       }
-      if (prefs.profile_bio) {
+      if (manifest.bio) {
         fields.push({
           name: "Collector note",
-          value: prefs.profile_bio.slice(0, 1000),
+          value: manifest.bio.slice(0, 1000),
           inline: false,
         });
       }

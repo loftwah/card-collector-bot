@@ -457,3 +457,13 @@ Decisions against [3c35011](https://github.com/loftwah/card-collector-bot/tree/3
   there. Leave the award ledger in `modules/economy.ts` (120), trade settlement
   in `modules/trades.ts` (274) and imported card metadata in `modules/imports.ts`
   (121). Retry keys, ownership transfer and provenance have different lifetimes.
+
+### Previewing and saving a collector board
+
+Use an active member of the intended Bot. A personal account avatar can follow the account. The note, shelves, selected artwork, earned badges and exact prints stay with that Bot.
+
+1. Read `GET /api/v1/me/profile` with `profile:read` and `inventory:read`. Keep the ordered IDs, `profilePresentationVersion` and `manifest.renderId` private. The featured copy includes the owner's instance ID and serial. Choosing a collection portrait only shows an interest in that collection.
+2. Copy the four fields `profilePresentationVersion`, `profilePresentation`, `profileLook` and `profileBio` into `POST /api/v1/me/profile/preview`. Edit the copy first. This uses the same read scopes and sends nothing to Discord. For either operation append `?installation=ID&channel=ID` to check a narrower Discord audience. Never save that filtered selection over a full profile automatically.
+3. To save an authorised change, send the four fields together to `PATCH /api/v1/me/preferences` with `profile:write`. On 409, reload, compare and resolve changes before retrying. For preferences alone, use `GET /api/v1/me/preferences` with `profile:read`. See `public/openapi.json` for limits.
+
+A trade, recycling or a reservation can remove the selected print from display. Check the owner's unavailable notes and choose another eligible print. A revoked grant or retired asset can also hide artwork. A lifetime badge remains earned when its collection becomes inaccessible. An old share is a dated snapshot. Opening it rechecks the creator's and reader's access. The private render ID changes with the version, audience or relevant art and choices. It grants no access. Never reuse a private response as a public thumbnail or unfurl.

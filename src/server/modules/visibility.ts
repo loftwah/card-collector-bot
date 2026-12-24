@@ -47,7 +47,18 @@ export function audienceRank(value: string): number {
 }
 
 export async function viewerAccess(ctx: Ctx): Promise<ViewerAccess> {
-  const user = ctx.user;
+  return accessFor(ctx,ctx.user);
+}
+
+// Snapshot restrictions are the intersection of the current viewer and the
+// creator's surviving grants. Never create an acting session on their behalf.
+export async function snapshotCreatorAccess(ctx:Ctx,owner:string):Promise<ViewerAccess>{
+  if(ctx.user?.id===owner)return viewerAccess(ctx);
+  const row=await first<{role:NonNullable<Ctx["user"]>["role"]; platform_admin:number}>(ctx.db,
+    "SELECT m.role,u.platform_admin FROM fb_memberships m JOIN fb_users u ON u.id=m.user_id WHERE m.tenant_id=? AND m.user_id=? AND m.status='active' AND m.revoked_at IS NULL AND u.disabled_at IS NULL",ctx.tenant.id,owner);
+  return accessFor(ctx,row?{id:owner,role:row.role,platformAdmin:Boolean(row.platform_admin)}:null);
+}
+async function accessFor(ctx:Ctx,user:Pick<NonNullable<Ctx["user"]>,"role"|"id"|"platformAdmin"|"globalCollectionScope">|null):Promise<ViewerAccess>{
   if (!user) {
     return {
       signedIn: false,

@@ -21,7 +21,7 @@ import {
   RELEASE_BUDGET_SECONDS,
   singleServingVersion,
 } from "./lib/routine-release.mjs";
-import { readLiveHome, verifyLive } from "./test-deployed.mjs";
+import { readLiveHome, verifyCutover } from "./test-deployed.mjs";
 
 if (process.argv.length !== 2) throw new Error("Usage: pnpm deploy:production");
 
@@ -219,7 +219,7 @@ try {
     if (singleServingVersion(deployment) !== deployedVersion)
       throw new Error("Uploaded version is not the sole serving version.");
     checkTarget(source.sha, await bindingsFor(deployment, source.sha));
-    smoke = await verifyLive({ home, expectedBuild: source.sha, signal });
+    smoke = await verifyCutover({ home, previousBuild: before.build, expectedBuild: source.sha, signal });
     requireSameDeployment(deployment, await activeDeployment());
   });
 } catch (error) {

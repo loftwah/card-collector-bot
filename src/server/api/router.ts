@@ -1,3 +1,4 @@
+import { composeProfile } from "../modules/profile-manifest";
 import { z } from "zod";
 import { all, first, nowIso } from "../db";
 import { newId } from "../ids";
@@ -249,6 +250,26 @@ const drawRequest = z.object({
 });
 
 const idSchema = z.string().min(3).max(80);
+const profileSelection = z
+  .object({
+    portrait: z.string().max(120),
+    banner: z.string().max(120),
+    frame: z.enum(PROFILE_FRAMES),
+    bannerFocus: z.number().int().min(0).max(100).optional(),
+    avatarDecoration: z.enum(PROFILE_AVATAR_DECORATIONS),
+    nameTreatment: z.enum(PROFILE_NAME_TREATMENTS),
+    effect: z.enum(PROFILE_EFFECTS),
+    featuredInstanceId: idSchema.nullable().optional(),
+    favouriteInstanceIds: z.array(idSchema).max(8).optional(),
+    sections: z
+      .array(z.enum(["favourites", "collections", "badges", "wishes"]))
+      .max(4)
+      .optional(),
+    collectionIds: z.array(idSchema).max(4).optional(),
+    wishIds: z.array(idSchema).max(4).optional(),
+    badgeIds: z.array(z.string().max(80)).max(6).optional(),
+  })
+  .strict();
 const cardBody = z.object({
   slug: z.string().min(1).max(80),
   name: z.string().min(1).max(160),
@@ -527,6 +548,7 @@ async function installationScopeFor(
   ctx: Ctx,
   installationId: string | null,
   channelId: string | null,
+  profile=false,
 ) {
   if (!installationId) return null;
   const installation = await first<DiscordInstallation>(
@@ -549,6 +571,24 @@ async function installationScopeFor(
       "discord_game_disabled",
       "Discord gameplay is paused for that installation.",
     );
+  }
+  if (profile) {
+    let channels: unknown;
+    try {
+      channels = JSON.parse(installation.channel_allowlist_json);
+    } catch {
+      channels = null;
+    }
+    if (
+      !installation.api_enabled ||
+      !Array.isArray(channels) ||
+      (channels.length && (!channelId || !channels.includes(channelId)))
+    )
+      throw new ApiError(
+        403,
+        "profile_channel_unavailable",
+        "Choose an enabled API channel for this Bot.",
+      );
   }
   return resolveDiscordScope(ctx, installation, channelId);
 }
@@ -819,6 +859,62 @@ export async function routeApi(request: Request, ctx: Ctx, path: string): Promis
     return json(publicPoolPreview(preview));
   }
 
+  if (
+    segments.length === 2 &&
+    segments[0] === "me" &&
+    segments[1] === "profile" &&
+    method === "GET"
+  ) {
+    playerWrite(ctx);
+    requireScope(ctx, "profile:read");
+    requireScope(ctx, "inventory:read");
+    const channel = url.searchParams.get("channel");
+    const installation = url.searchParams.get("installation");
+    if (channel && !installation)
+      throw new ApiError(
+        422,
+        "profile_installation_required",
+        "Select an installation for a channel.",
+      );
+    const scope = await installationScopeFor(ctx, installation, channel, true);
+    if (scope?.emptyReason) throw new ApiError(403, "discord_scope_empty", scope.emptyReason);
+    const { response } = await composeProfile(ctx, await getPreferences(ctx), { scope });
+    return json(response);
+  }
+  if (
+    segments.length === 3 &&
+    segments[0] === "me" &&
+    segments[1] === "profile" &&
+    segments[2] === "preview" &&
+    method === "POST"
+  ) {
+    playerWrite(ctx);
+    requireScope(ctx, "profile:read");
+    requireScope(ctx, "inventory:read");
+    const body = await readJson(
+      request,
+      z
+        .object({
+          profileLook: z.enum(["quiet", "signal", "binder", "night"]).optional(),
+          profileBio: z.string().max(160).optional(),
+          profilePresentation: profileSelection.optional(),
+          profilePresentationVersion: z.number().int().positive(),
+        })
+        .strict(),
+    );
+    const channel = url.searchParams.get("channel");
+    const installation = url.searchParams.get("installation");
+    if (channel && !installation)
+      throw new ApiError(
+        422,
+        "profile_installation_required",
+        "Select an installation for a channel.",
+      );
+    const scope = await installationScopeFor(ctx, installation, channel, true);
+    if (scope?.emptyReason) throw new ApiError(403, "discord_scope_empty", scope.emptyReason);
+    const { response } = await composeProfile(ctx, await getPreferences(ctx), { draft: body, scope });
+    return json(response);
+  }
   // Player and agent-authenticated collection workflows
   if (
     segments.length === 2 &&
@@ -828,7 +924,9 @@ export async function routeApi(request: Request, ctx: Ctx, path: string): Promis
   ) {
     playerWrite(ctx);
     requireScope(ctx, "profile:read");
-    return json(await getPreferences(ctx));
+    const prefs=await getPreferences(ctx);
+    const {response}=await composeProfile(ctx,prefs);
+    return json({...prefs,profile_presentation:response.profilePresentation});
   }
   if (
     segments.length === 2 &&
@@ -848,27 +946,19 @@ export async function routeApi(request: Request, ctx: Ctx, path: string): Promis
         sharingEnabled: z.boolean().optional(),
         profileLook: z.enum(["quiet", "signal", "binder", "night"]).optional(),
         profileBio: z.string().max(160).optional(),
-        profilePresentation: z
-          .object({
-            portrait: z.string().max(120),
-            banner: z.string().max(120),
-            frame: z.enum(PROFILE_FRAMES),
-            bannerFocus: z.number().int().min(0).max(100).optional(),
-            avatarDecoration: z.enum(PROFILE_AVATAR_DECORATIONS),
-            nameTreatment: z.enum(PROFILE_NAME_TREATMENTS),
-            effect: z.enum(PROFILE_EFFECTS),
-            featuredInstanceId: idSchema.nullable().optional(),
-            favouriteInstanceIds: z.array(idSchema).max(8).optional(),
-            sections: z.array(z.enum(["favourites","collections","badges","wishes"])).max(4).optional(),
-            collectionIds:z.array(idSchema).max(4).optional(),
-            wishIds:z.array(idSchema).max(4).optional(),
-            badgeIds: z.array(z.string().max(80)).max(6).optional(),
-          })
-          .optional(),
+        profilePresentation: profileSelection.optional(),
         profilePresentationVersion: z.number().int().positive().optional(),
       }),
     );
-    return json(await updatePreferences(ctx, body));
+    if (body.profilePresentation && body.profilePresentationVersion === undefined)
+      throw new ApiError(
+        422,
+        "profile_version_required",
+        "Read your current version before saving a composition.",
+      );
+    const prefs = await updatePreferences(ctx, body);
+    const { response } = await composeProfile(ctx, prefs);
+    return json({ ...prefs, profile_presentation: response.profilePresentation });
   }
   if (
     segments.length === 2 &&

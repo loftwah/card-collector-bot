@@ -49,13 +49,14 @@ export interface InventoryRow {
   edition_name: string;
   composition_json: string | null;
   subject_asset_id: string;
+  render_revision?: string;
   subject_origin: string;
   background_asset_id: string | null;
   subject_width: number | null;
   subject_height: number | null;
 }
 
-const INVENTORY_SELECT = `SELECT ci.id, ci.card_id, ci.variant_id, cd.name AS card_name, cd.slug AS card_slug,
+const inventorySelect = (includeRevision=false) => `SELECT ${includeRevision ? "  (SELECT a.revision || '-' || a.sha256 FROM fb_assets a WHERE a.id=vr.asset_id AND a.tenant_id=vr.tenant_id) AS render_revision," : ""} ci.id, ci.card_id, ci.variant_id, cd.name AS card_name, cd.slug AS card_slug,
   cd.subtitle, cd.description, cd.bio, cd.bio_safe, cd.spoiler_level, cd.attributes_json, cd.source_work, cd.review_status, cd.quote,
   (SELECT c.name FROM fb_collection_cards cc JOIN fb_collections c ON c.id = cc.collection_id WHERE cc.card_id = cd.id ORDER BY CASE c.scope WHEN 'global' THEN 0 ELSE 1 END LIMIT 1) AS collection_name,
   (SELECT c.logo_url FROM fb_collection_cards cc JOIN fb_collections c ON c.id = cc.collection_id WHERE cc.card_id = cd.id ORDER BY CASE c.scope WHEN 'global' THEN 0 ELSE 1 END LIMIT 1) AS collection_logo,
@@ -115,7 +116,13 @@ async function inventoryFilter(ctx: Ctx, options: InventoryQuery) {
   const params: unknown[] = [ctx.tenant.id, user.id];
   if (options.visibleOnly) {
     const visible=cardVisibilitySql(await viewerAccess(ctx));
-    where.push(`cd.status='published' AND cd.archived_at IS NULL AND ${visible.sql}`);
+    where.push(`cd.status='published' AND cd.archived_at IS NULL
+      AND v.status='published' AND v.archived_at IS NULL AND e.status='published'
+      AND NOT EXISTS (SELECT 1 FROM fb_collection_cards links JOIN fb_collections linked ON linked.id=links.collection_id
+        WHERE links.card_id=cd.id AND linked.scope='bot' AND linked.owner_tenant_id IS NOT ci.tenant_id)
+      AND (vr.asset_id IS NULL OR EXISTS (SELECT 1 FROM fb_assets art WHERE art.id=vr.asset_id
+        AND art.archived_at IS NULL AND art.processing_state='ready' AND art.review_status NOT IN ('rejected','placeholder')))
+      AND ${visible.sql}`);
     params.push(...visible.params);
   }
   if (options.instanceIds) {
@@ -199,7 +206,7 @@ export async function getInventory(
         : "ci.acquired_at DESC, ci.id DESC";
   return all<InventoryRow>(
     ctx.db,
-    `${INVENTORY_SELECT} WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`,
+    `${inventorySelect(options.visibleOnly)} WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`,
     ...params,
     limit,
     offset,
@@ -213,7 +220,7 @@ export async function getInstance(ctx: Ctx, instanceId: string) {
     InventoryRow & { description: string; card_status: string; acquired_via: string }
   >(
     ctx.db,
-    `${INVENTORY_SELECT}
+    `${inventorySelect()}
       WHERE ci.tenant_id = ? AND ci.id = ? AND (ci.user_id = ? OR EXISTS (
         SELECT 1 FROM fb_memberships m WHERE m.tenant_id = ci.tenant_id AND m.user_id = ? AND m.role IN ('owner','editor','economy_admin')
       ))`,
@@ -397,7 +404,7 @@ export async function recyclePreview(ctx: Ctx, instanceId: string) {
   const user = ctx.user!;
   const instance = await first<InventoryRow>(
     ctx.db,
-    `${INVENTORY_SELECT} WHERE ci.tenant_id = ? AND ci.id = ? AND ci.user_id = ? AND ci.status = 'owned'`,
+    `${inventorySelect()} WHERE ci.tenant_id = ? AND ci.id = ? AND ci.user_id = ? AND ci.status = 'owned'`,
     ctx.tenant.id,
     instanceId,
     user.id,

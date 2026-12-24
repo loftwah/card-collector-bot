@@ -1,5 +1,5 @@
 {
-  "route_count": 207,
+  "route_count": 209,
   "direct_route_count": 23,
   "routes": [
     {
@@ -432,6 +432,57 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/me/profile",
+      "guards": [
+        "requireScope"
+      ],
+      "auth_only": [
+        "playerWrite"
+      ],
+      "scopes": [
+        "profile:read",
+        "inventory:read"
+      ],
+      "roles": [],
+      "schema": null,
+      "calls": [
+        "get",
+        "installationScopeFor",
+        "composeProfile",
+        "getPreferences"
+      ],
+      "studio_alias": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/profile/preview",
+      "guards": [
+        "requireScope"
+      ],
+      "auth_only": [
+        "playerWrite"
+      ],
+      "scopes": [
+        "profile:read",
+        "inventory:read"
+      ],
+      "roles": [],
+      "schema": "z .object({ profileLook: z.enum([\"quiet\", \"signal\", \"binder\", \"night\"]).optional(), profileBio: z.string().max(160).optional(), profilePresentation: profileSelection.optional(), pr",
+      "calls": [
+        "strict",
+        "optional",
+        "max",
+        "positive",
+        "int",
+        "get",
+        "installationScopeFor",
+        "composeProfile",
+        "getPreferences"
+      ],
+      "studio_alias": false
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/me/preferences",
       "guards": [
         "requireScope"
@@ -445,7 +496,8 @@
       "roles": [],
       "schema": null,
       "calls": [
-        "getPreferences"
+        "getPreferences",
+        "composeProfile"
       ],
       "studio_alias": false
     },
@@ -462,14 +514,14 @@
         "profile:write"
       ],
       "roles": [],
-      "schema": "{ hideTags?:array, hiddenCollectionIds?:array, reducedMotion?:boolean, soundEnabled?:boolean, sharingEnabled?:boolean, profileLook?:enum, profileBio?:string, profilePresentation?:string, profilePresentationVersion?:number }",
+      "schema": "{ hideTags?:array, hiddenCollectionIds?:array, reducedMotion?:boolean, soundEnabled?:boolean, sharingEnabled?:boolean, profileLook?:enum, profileBio?:string, profilePresentation?:profileSelection, profilePresentationVersion?:number }",
       "calls": [
         "optional",
         "max",
-        "nullable",
         "positive",
         "int",
-        "updatePreferences"
+        "updatePreferences",
+        "composeProfile"
       ],
       "studio_alias": false
     },

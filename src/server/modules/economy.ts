@@ -13,13 +13,12 @@ import { getWalletSummary } from "./wallet";
 import { nextDailyEligibleAt } from "./daily-time";
 import { listCollections } from "./collections";
 import { canViewCollection } from "./visibility";
+import {composeProfile,requireCollector} from "./profile-manifest";
 import { cardShareAudience } from "./shares";
 import {
   getProfilePresentationOptions,
   parseProfilePresentation,
   profilePresentationVersion,
-  profileSharePresentation,
-  resolveProfilePresentation,
   validateProfilePresentation,
 } from "./profile-presentation";
 
@@ -503,6 +502,7 @@ export async function updatePreferences(
       }
     }
   }
+  await requireCollector(ctx);
   const current = await getPreferences(ctx);
   const profileLook = input.profileLook ?? current.profile_look;
   if (!PROFILE_LOOKS.includes(profileLook)) {
@@ -522,7 +522,6 @@ export async function updatePreferences(
       "Your profile changed in another tab. Reload the latest saved composition before saving again.",
       {
         current_version: current.profile_presentation_version,
-        current_presentation: current.profile_presentation,
       },
     );
   }
@@ -890,15 +889,15 @@ export async function createShareLink(
       captured_at: nowIso(),
     };
   } else if (kind === "profile") {
-    const options = await getProfilePresentationOptions(ctx);
-    const resolved = resolveProfilePresentation(prefs.profile_presentation, options);
+    const {manifest} = await composeProfile(ctx,prefs);
     audience = "member";
     payload = {
       label: "Collector profile",
       display_name: user.displayName,
       profile_look: prefs.profile_look,
       profile_bio: prefs.profile_bio,
-      presentation: profileSharePresentation(resolved),
+      presentation: manifest.board,
+      presentation_version: manifest.version,
       audience,
       captured_at: nowIso(),
     };

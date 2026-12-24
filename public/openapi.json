@@ -1393,12 +1393,18 @@
     },
     "/api/v1/trades/expire": {
       "post": {
-        "tags": ["Operations"],
+        "tags": [
+          "Operations"
+        ],
         "summary": "Release cards from expired trades in this Bot",
         "description": "Bot operators only. Agents need ops:read and ops:maintain. A person needs recent strong authentication.",
         "responses": {
-          "200": { "description": "Number of expired trades" },
-          "403": { "description": "Missing scope, role or authentication strength" }
+          "200": {
+            "description": "Number of expired trades"
+          },
+          "403": {
+            "description": "Missing scope, role or authentication strength"
+          }
         }
       }
     },
@@ -2195,6 +2201,186 @@
           }
         }
       }
+    },
+    "/api/v1/me/profile": {
+      "get": {
+        "summary": "Read my collector board",
+        "description": "Active Bot membership required. Requires profile:read and inventory:read. A render ID identifies this private view for its current audience.",
+        "responses": {
+          "200": {
+            "description": "Private account response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "Missing permission or unavailable audience."
+          },
+          "404": {
+            "description": "Unknown resource."
+          },
+          "422": {
+            "description": "Invalid selection or audience."
+          }
+        },
+        "parameters": [
+          {
+            "name": "installation",
+            "in": "query",
+            "description": "Optional enabled Discord installation on this Bot.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "description": "An allowed channel within that installation. Include installation when using channel.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/me/profile/preview": {
+      "post": {
+        "summary": "Preview a collector board",
+        "description": "Active Bot membership required. Requires profile:read and inventory:read. Uses the saved version without saving or sending the preview.",
+        "responses": {
+          "200": {
+            "description": "Private account response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "Missing permission or unavailable audience."
+          },
+          "404": {
+            "description": "Unknown resource."
+          },
+          "422": {
+            "description": "Invalid selection or audience."
+          },
+          "409": {
+            "description": "The saved presentation has changed."
+          }
+        },
+        "parameters": [
+          {
+            "name": "installation",
+            "in": "query",
+            "description": "Optional enabled Discord installation on this Bot.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "description": "An allowed channel within that installation. Include installation when using channel.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfilePreview"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/preferences": {
+      "get": {
+        "summary": "Read my preferences",
+        "description": "Active Bot membership required. Requires profile:read. Returns current preferences with unavailable profile choices suppressed.",
+        "responses": {
+          "200": {
+            "description": "Private account response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfilePreferences"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "Missing permission or unavailable audience."
+          },
+          "404": {
+            "description": "Unknown resource."
+          },
+          "422": {
+            "description": "Invalid selection or audience."
+          }
+        }
+      },
+      "patch": {
+        "summary": "Save my preferences",
+        "description": "Active Bot membership required. Requires profile:write. Include the current version with a composition. Reload and compare after a conflict.",
+        "responses": {
+          "200": {
+            "description": "Private account response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfilePreferences"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "Missing permission or unavailable audience."
+          },
+          "404": {
+            "description": "Unknown resource."
+          },
+          "422": {
+            "description": "Invalid selection or audience."
+          },
+          "409": {
+            "description": "The saved presentation has changed."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfilePreferencesPatch"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2415,6 +2601,343 @@
                 }
               }
             }
+          }
+        }
+      },
+      "ProfilePresentation": {
+        "type": "object",
+        "properties": {
+          "portrait": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "banner": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "frame": {
+            "type": "string",
+            "enum": [
+              "none",
+              "hairline",
+              "double",
+              "signal"
+            ]
+          },
+          "avatarDecoration": {
+            "type": "string",
+            "enum": [
+              "none",
+              "ring",
+              "corner",
+              "stamp"
+            ]
+          },
+          "nameTreatment": {
+            "type": "string",
+            "enum": [
+              "plain",
+              "wide",
+              "boxed"
+            ]
+          },
+          "effect": {
+            "type": "string",
+            "enum": [
+              "none",
+              "sheen",
+              "edge"
+            ]
+          },
+          "bannerFocus": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "featuredInstanceId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 3,
+            "maxLength": 80
+          },
+          "favouriteInstanceIds": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 80
+            }
+          },
+          "sections": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "type": "string",
+              "enum": [
+                "favourites",
+                "collections",
+                "badges",
+                "wishes"
+              ]
+            }
+          },
+          "collectionIds": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 80
+            }
+          },
+          "wishIds": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 80
+            }
+          },
+          "badgeIds": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "type": "string",
+              "maxLength": 80
+            }
+          }
+        },
+        "required": [
+          "portrait",
+          "banner",
+          "frame",
+          "avatarDecoration",
+          "nameTreatment",
+          "effect"
+        ],
+        "additionalProperties": false,
+        "description": "Ordered selections for the current Bot. Use mascot and none for a default portrait and banner. Only select a permitted copy as the feature."
+      },
+      "ProfilePreview": {
+        "type": "object",
+        "properties": {
+          "profilePresentation": {
+            "$ref": "#/components/schemas/ProfilePresentation"
+          },
+          "profilePresentationVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "profileBio": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "profileLook": {
+            "type": "string",
+            "enum": [
+              "quiet",
+              "signal",
+              "binder",
+              "night"
+            ]
+          }
+        },
+        "required": [
+          "profilePresentationVersion"
+        ],
+        "additionalProperties": false
+      },
+      "ProfilePreferencesPatch": {
+        "type": "object",
+        "properties": {
+          "profilePresentation": {
+            "$ref": "#/components/schemas/ProfilePresentation"
+          },
+          "profilePresentationVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "profileBio": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "profileLook": {
+            "type": "string",
+            "enum": [
+              "quiet",
+              "signal",
+              "binder",
+              "night"
+            ]
+          },
+          "reducedMotion": {
+            "type": "boolean"
+          },
+          "soundEnabled": {
+            "type": "boolean"
+          },
+          "sharingEnabled": {
+            "type": "boolean"
+          },
+          "hideTags": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          "hiddenCollectionIds": {
+            "type": "array",
+            "maxItems": 80,
+            "items": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 80
+            }
+          }
+        },
+        "dependentRequired": {
+          "profilePresentation": [
+            "profilePresentationVersion"
+          ]
+        }
+      },
+      "ProfileResult": {
+        "type": "object",
+        "properties": {
+          "profilePresentation": {
+            "$ref": "#/components/schemas/ProfilePresentation"
+          },
+          "profilePresentationVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "profileBio": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "profileLook": {
+            "type": "string",
+            "enum": [
+              "quiet",
+              "signal",
+              "binder",
+              "night"
+            ]
+          },
+          "manifest": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "look": {
+                "type": "string",
+                "enum": [
+                  "quiet",
+                  "signal",
+                  "binder",
+                  "night"
+                ]
+              },
+              "bio": {
+                "type": "string",
+                "maxLength": 160
+              },
+              "name": {
+                "type": "string"
+              },
+              "board": {
+                "type": "object",
+                "description": "Permitted display layers and shelves in display order."
+              },
+              "renderId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            },
+            "required": [
+              "version",
+              "renderId",
+              "board",
+              "name",
+              "look",
+              "bio"
+            ]
+          },
+          "featured": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "instanceId": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 80
+                  },
+                  "serial": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "instanceId",
+                  "serial"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unavailable": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "preview": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "profilePresentation",
+          "profilePresentationVersion",
+          "profileBio",
+          "profileLook",
+          "manifest",
+          "featured",
+          "unavailable",
+          "preview"
+        ]
+      },
+      "ProfilePreferences": {
+        "type": "object",
+        "properties": {
+          "profile_presentation": {
+            "$ref": "#/components/schemas/ProfilePresentation"
+          },
+          "profile_presentation_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "profile_bio": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "profile_look": {
+            "type": "string",
+            "enum": [
+              "quiet",
+              "signal",
+              "binder",
+              "night"
+            ]
           }
         }
       }

@@ -6,11 +6,8 @@ import ProfileCustomiser from "../../components/player/ProfileCustomiser";
 import CollectorBoard from "../../components/player/CollectorBoard.astro";
 import { pageContext } from "../../server/page";
 import { getPreferences, listShareLinks } from "../../server/modules/economy";
-import {
-  getProfilePresentationOptions,
-  resolveProfilePresentation,
-  profileSharePresentation,
-} from "../../server/modules/profile-presentation";
+import { getProfilePresentationOptions } from "../../server/modules/profile-presentation";
+import { composeProfile } from "../../server/modules/profile-manifest";
 import { profileTotals } from "../../server/modules/profile-board";
 import { accountAvatarViewFor } from "../../server/modules/account-avatar";
 const ctx = await pageContext(Astro.request);
@@ -24,13 +21,10 @@ const totals = await profileTotals(
   ctx,
   profileOptions.collections.map((c) => c.id),
 );
-const profile = resolveProfilePresentation(
-  prefs.profile_presentation,
-  profileOptions,
-  prefs.profile_presentation_version,
-);
+const { profile, manifest } = await composeProfile(ctx, prefs, { available: profileOptions });
 const avatar = accountAvatarViewFor(user);
-const board = profileSharePresentation(profile);
+const board = manifest.board;
+Astro.response.headers.set("cache-control", "private, no-store");
 const starterLooks = [
   {
     key: "quiet",
@@ -59,6 +53,8 @@ const starterLooks = [
   <div
     class="profile-page"
     id="collector"
+    data-presentation-version={manifest.version}
+    data-profile-render={manifest.renderId}
     data-profile-look={prefs.profile_look}
     data-profile-frame={profile.selection.frame}
     data-avatar-decoration={profile.selection.avatarDecoration}

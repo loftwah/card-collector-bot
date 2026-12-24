@@ -230,6 +230,32 @@ describe("collection-first draw preferences and preview consent", () => {
     expect(resolved.badges.map((badge) => badge.id)).toEqual(["ach_profile_test"]);
     expect(resolved.fallbackNotes).toEqual([]);
 
+    // Newer copies and a badge ahead of this one in catalogue order must not
+    // displace an explicit selection, even beyond the first inventory page.
+    await runtime.DB.batch([
+      runtime.DB.prepare(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i + 1 FROM n WHERE i < 121)
+        INSERT INTO fb_card_instances (id, tenant_id, user_id, card_id, variant_id, serial,
+          acquired_via, acquired_at, status, favourite, locked, updated_at)
+        SELECT 'new_' || i, tenant_id, user_id, card_id, variant_id, 'RECENT-' || i,
+          acquired_via, datetime(acquired_at,'+1 day'), status, 1, locked, updated_at
+          FROM fb_card_instances CROSS JOIN n WHERE id = ?`).bind(first),
+      runtime.DB.prepare(`INSERT INTO fb_achievement_definitions
+        (id,scope,key,version,name,description,criteria_json,reward_json,visibility,art_key,category,sort,status,created_by,created_at,updated_at)
+        SELECT 'ach_extra','platform','recent',1,'A new award',description,criteria_json,
+          reward_json,visibility,art_key,category,0,status,created_by,created_at,updated_at
+          FROM fb_achievement_definitions WHERE id='ach_profile_test'`),
+      runtime.DB.prepare(`INSERT INTO fb_achievement_unlocks
+        (id,tenant_id,user_id,achievement_id,achievement_version,earned_at,reward_state,reward_amount,notification_state,created_at)
+        SELECT 'unl_extra', tenant_id,user_id,'ach_extra',1,datetime(earned_at,'+1 day'),
+          reward_state,reward_amount,notification_state,created_at FROM fb_achievement_unlocks WHERE id='unl_profile_test'`),
+    ]);
+    const newer = await getProfilePresentationOptions(player);
+    expect(newer.badges.some((badge) => badge.id === 'ach_extra')).toBe(true);
+    expect(newer.copies.length).toBe(122);
+    const pinned = resolveProfilePresentation(reread.profile_presentation, newer, 2);
+    expect(pinned.favourites.map((copy) => copy.id)).toEqual([second, first]);
+    expect(pinned.badges.map((badge) => badge.id)).toEqual(["ach_profile_test"]);
+
     await expect(
       updatePreferences(player, {
         profilePresentationVersion: 1,
@@ -254,7 +280,7 @@ describe("collection-first draw preferences and preview consent", () => {
     await runtime.DB.prepare("UPDATE fb_card_instances SET status = 'traded', favourite = 0 WHERE id = ?").bind(first).run();
     const afterTrade = await getProfilePresentationOptions(player);
     const fallback = resolveProfilePresentation(reread.profile_presentation, afterTrade, 2);
-    expect(fallback.featured?.id).toBe(second);
+    expect(fallback.featured).toBeNull();
     expect(fallback.selection.favouriteInstanceIds).toContain(first);
     expect(fallback.favourites.map((copy) => copy.id)).toEqual([second]);
     expect(fallback.fallbackNotes.join(" ")).toContain("featured copy");

@@ -28,7 +28,9 @@ async function renderRow(ctx: Ctx, assetId: string): Promise<RenderRow | null> {
        FROM fb_variant_renders vr
        JOIN fb_assets a ON a.id = vr.asset_id AND a.tenant_id = vr.tenant_id
        JOIN fb_variants v ON v.id = vr.variant_id AND v.tenant_id = vr.tenant_id
-      WHERE vr.asset_id = ?`,
+       JOIN fb_card_definitions cd ON cd.id=v.card_id
+      WHERE vr.asset_id = ? AND a.archived_at IS NULL AND a.review_status NOT IN ('rejected','placeholder')
+      AND v.status='published' AND v.archived_at IS NULL AND cd.status='published' AND cd.archived_at IS NULL`,
     assetId,
   );
 }

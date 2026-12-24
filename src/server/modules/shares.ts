@@ -134,7 +134,7 @@ export async function resolveShareView(ctx: Ctx, rawToken: string): Promise<Shar
     collection: null,
     showSerial: false,
   };
-  if (!link) return notActive;
+  if (!link || (link.kind==="profile"&&link.tenant_id!==ctx.tenant.id)) return notActive;
 
   const [owner, ownerMembership] = await Promise.all([
     first<{ display_name: string }>(ctx.db, "SELECT display_name FROM fb_users WHERE id = ? AND disabled_at IS NULL", link.user_id),

@@ -1,4 +1,5 @@
 import { profileWishes, type Wish } from "./profile-board";
+import { isAiArtOrigin } from "./bots";
 import { first } from "../db";
 import { PROFILE_SECTIONS, type ProfileSection } from "../../lib/profile-presentation";
 import { ApiError, type Ctx } from "../context";
@@ -38,6 +39,8 @@ export type {
 };
 
 export interface ProfileCopyView {
+  generated?: boolean;
+  renderVersion?: string;
   id: string;
   cardId: string;
   cardName: string;
@@ -55,6 +58,7 @@ export interface ProfileCopyView {
 }
 
 export interface ProfileBadgeView {
+  collectionId?: string;
   private?: boolean;
   id: string;
   name: string;
@@ -67,6 +71,7 @@ export interface ProfilePresentationOptions {
   wishes?: Wish[];
   locked?: (ProfileBadgeView & { description: string; progress: number; target: number })[];
   collections: Array<{
+    version?: string;
     id: string;
     slug: string;
     name: string;
@@ -210,13 +215,19 @@ export async function getProfilePresentationOptions(ctx: Ctx): Promise<ProfilePr
       : [],
   ]);
   return {
-    collections: collections.map((collection) => ({
-      id: collection.id,
-      slug: collection.slug,
-      name: collection.name,
-      logoUrl: collection.logo_url,
-      bannerUrl: collection.banner_url,
-    })),
+    collections: collections
+      .filter(
+        (c) =>
+          c.status === "published" && (c.scope === "global" || c.owner_tenant_id === ctx.tenant.id),
+      )
+      .map((collection) => ({
+        version: collection.release_version + "-" + collection.updated_at,
+        id: collection.id,
+        slug: collection.slug,
+        name: collection.name,
+        logoUrl: collection.logo_url,
+        bannerUrl: collection.banner_url,
+      })),
     wishes,
     locked: achievements
       .filter((a) => a.state !== "earned")
@@ -237,6 +248,10 @@ export async function getProfilePresentationOptions(ctx: Ctx): Promise<ProfilePr
     badges: achievements
       .filter((achievement) => achievement.state === "earned")
       .map((achievement) => ({
+        collectionId:
+          typeof achievement.criteria?.collection_id === "string"
+            ? achievement.criteria.collection_id
+            : undefined,
         private: achievement.visibility === "private",
         id: achievement.id,
         name: achievement.name,
@@ -253,6 +268,8 @@ function copyView(row: InventoryRow): ProfileCopyView {
   return {
     id: row.id,
     cardId: row.card_id,
+    generated: isAiArtOrigin(row.subject_origin),
+    renderVersion: row.render_revision,
     cardName: row.card_name,
     variantName: printTitle(row.edition_name) ?? row.variant_name,
     finish: displayFinish(row.variant_name, row.material_key, row.effect_key),
@@ -372,7 +389,10 @@ export function resolveProfileCopies<T extends { id: string; favourite: boolean 
         );
   const chosen = copies.find((copy) => copy.id === selection.featuredInstanceId) ?? null;
   return {
-    featured: selection.sections ? chosen : (chosen ?? favourites[0] ?? copies[0] ?? null),
+    featured:
+      selection.sections || selection.featuredInstanceId
+        ? chosen
+        : (favourites[0] ?? copies[0] ?? null),
     chosen,
     favourites,
   };
@@ -394,6 +414,15 @@ export function resolveProfilePresentation(
     selection.sections && !selection.badgeIds.length
       ? []
       : orderSelected(selection.badgeIds, options.badges, 6);
+  if (
+    favourites.length < selection.favouriteInstanceIds.length ||
+    badges.length < selection.badgeIds.length ||
+    selection.collectionIds?.some((id) => !options.collections.some((c) => c.id === id)) ||
+    selection.wishIds?.some((id) => !options.wishes?.some((w) => w.id === id))
+  ) {
+    notes.push("Some of your pins are no longer available here.");
+  }
+  if (featured && !featured.renderUrl) notes.push("Your chosen print has no available image.");
   return {
     version,
     selection: {

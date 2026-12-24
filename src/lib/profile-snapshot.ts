@@ -33,7 +33,9 @@ export function profileSharePresentation(
     banner_focus: resolved.selection.bannerFocus,
     sections,
     collections: sections.includes("collections") ? resolved.collections : [],
-    wishes: sections.includes("wishes") ? resolved.wishes : [],
+    wishes: sections.includes("wishes")
+      ? resolved.wishes.map(({ id, name, finish, image }) => ({ id, name, finish, image }))
+      : [],
     avatar: {
       kind: resolved.avatar.kind,
       default_key: resolved.avatar.defaultKey,
