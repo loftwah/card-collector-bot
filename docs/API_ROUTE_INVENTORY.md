@@ -20,7 +20,7 @@ Editorial agents represent an owner or editor. Economy agents represent an owner
 
 See [roles and capabilities](ROLES_AND_PERMISSIONS.md) for the human paths. The guard list describes router calls. The permission column includes service checks. Call names link the policy to the code.
 
-Some operations require more than a name check. The current operator scope `ops:read` includes commands for expiring trades and processing the local outbox. Treat that scope as write-capable for operators. A player with the scope still lacks the operator role.
+A Bot operator can inspect status with `ops:read`. Expiring trades and processing the local outbox require both `ops:read` and `ops:maintain` for agents. Human operators need recent strong authentication. A player with both scopes still lacks the operator role.
 
 For account security, GET overview reads the member account. POST email/request needs strong proof within 30 minutes. Authenticator enrolment starts with the member and confirmation uses a code. Verification, removal and recovery code renewal need the authenticator code. Recovery consumes one unused code. Session revocation and passkey deletion are scoped to the account, and revoking other sessions also needs the current session.
 
@@ -92,151 +92,151 @@ Effects describe the requested operation. A command can change state. A read, pr
 | 60 | POST | `/api/v1/trades/:param/accept` | requireScope | Member + trade:write | Command | — | acceptTrade, declineTrade, cancelTrade | 1223 |
 | 61 | POST | `/api/v1/trades/:param/decline` | requireScope | Member + trade:write | Command | — | acceptTrade, declineTrade, cancelTrade | 1223 |
 | 62 | POST | `/api/v1/trades/:param/cancel` | requireScope | Member + trade:write | Command | — | acceptTrade, declineTrade, cancelTrade | 1223 |
-| 63 | POST | `/api/v1/trades/expire` | ensureOps | Operations · ops:read | Command | — | expireTrades | 1237 |
-| 64 | GET | `/api/v1/gifts` | requireScope | Member + trade:write | Read | — | listGifts | 1246 |
-| 65 | POST | `/api/v1/gifts` | requireScope | Member + trade:write | Command | `{ recipientEmail:string, instanceId:idSchema, note?:string }` | max, email, optional, createGift | 1251 |
-| 66 | GET | `/api/v1/me/memberships` | requireScope | Member + profile:read | Read | — | getMyMemberships | 1265 |
-| 67 | POST | `/api/v1/me/join` | — | Human album admission | Command | — | joinMainAlbum | 1275 |
-| 68 | POST | `/api/v1/admin/members/:param/status` | ensureMemberAdmin, ensureStepUp | Human owner, Super Admin or members capability · human step-up | Command | `{ status:enum, reason:string }` | max, min, setMemberStatus | 1290 |
-| 69 | GET | `/api/v1/achievements` | requireScope | Member + profile:read | Read | — | listAchievements | 1309 |
-| 70 | POST | `/api/v1/achievements/evaluate` | requireScope | Member + reward:claim | Command | — | evaluateAchievements | 1314 |
-| 71 | GET | `/api/v1/gifts/received` | requireScope | Member + trade:write | Read | — | listMyGiftReceipts | 1324 |
-| 72 | GET | `/api/v1/shares` | requireScope | Member + profile:read | Read | — | listShareLinks | 1334 |
-| 73 | POST | `/api/v1/shares` | requireScope | Member + profile:write | Command | `{ expiresInDays?:number, kind?:z, targetId?:idSchema }` | optional, max, min, int, createShareLink | 1339 |
-| 74 | POST | `/api/v1/shares/:param/revoke` | requireScope | Member + profile:write | Command | — | revokeShareLink | 1354 |
-| 75 | POST | `/api/v1/missions/inspect/:param` | — | Human session and owned copy | Command | — | recordOwnedInspection | 1367 |
-| 76 | GET | `/api/v1/missions/daily` | requireScope | Member + missions:read | Read | — | getDailyMissions | 1377 |
-| 77 | POST | `/api/v1/missions/daily/claim` | requireScope | Member + missions:claim | Command | `{ key:string }` | max, min, claimDailyMission, get | 1387 |
-| 78 | GET | `/api/v1/npcs/lounge` | requireNpcRead | Member · npc:read | Read | — | listNpcProfiles | 1404 |
-| 79 | GET | `/api/v1/npcs/presets` | requireNpcManager | NPC manager · npc:read + npc:write | Read | — | listNpcPresets | 1413 |
-| 80 | GET | `/api/v1/npcs/admin` | — | NPC manager · npc:read + npc:write | Read | — | getNpcAdminOverview | 1422 |
-| 81 | GET | `/api/v1/npcs` | requireNpcManager | NPC manager · npc:read + npc:write | Read | — | listNpcs | 1430 |
-| 82 | POST | `/api/v1/npcs` | requireNpcManager | NPC manager · npc:read + npc:write | Command | `{ name:string, presetKey:string, bio?:string, avatarUrl?:string, goalCollectionId?:idSchema, poolSlug?:string, startingBalance?:number, scheduleEnabled?:boolean, intervalMinutes?:number }` | max, min, optional, nullable, int, createNpc | 1435 |
-| 83 | POST | `/api/v1/npcs/batch` | requireNpcManager | NPC manager · npc:read + npc:write | Command | `{ presetKeys:array, prefix?:string, goalCollectionId?:idSchema }` | max, min, optional, nullable, createNpcBatch | 1453 |
-| 84 | PATCH | `/api/v1/npcs/limits` | requireNpcManager | NPC manager · npc:read + npc:write | Command | `{ maxNpcs?:number, maxDrawsPerDay?:number, pausedAll?:boolean }` | optional, max, min, int, setNpcLimits | 1470 |
-| 85 | POST | `/api/v1/npcs/run-scheduled` | requireNpcManager | NPC manager · npc:read + npc:write | Command | — | runDueNpcs | 1487 |
-| 86 | GET | `/api/v1/npcs/:param` | requireNpcRead | Member · npc:read | Read | — | getNpc | 1498 |
-| 87 | PATCH | `/api/v1/npcs/:param` | requireNpcManager | NPC manager · npc:read + npc:write | Command | `{ name?:string, bio?:string, avatarUrl?:string, presetKey?:string, goalCollectionId?:idSchema, poolSlug?:string, scheduleEnabled?:boolean, intervalMinutes?:number }` | optional, max, min, nullable, int, updateNpc | 1502 |
-| 88 | GET | `/api/v1/npcs/:param/actions` | — | Member · npc:read | Read | — | listNpcActions | 1519 |
-| 89 | GET | `/api/v1/npcs/:param/compare` | — | Member · npc:read | Read | — | compareNpc | 1522 |
-| 90 | GET | `/api/v1/npcs/:param/trade-offers` | requireNpcRead | Member · npc:read | Read | — | npcTradeOffers | 1525 |
-| 91 | POST | `/api/v1/npcs/:param/trade-preview` | requireScope | Member + trade:write | Preview | `{ giveInstanceIds:array, takeInstanceIds:array }` | max, min, previewNpcTrade | 1529 |
-| 92 | POST | `/api/v1/npcs/:param/trades` | requireScope | Member + trade:write | Command | `{ giveInstanceIds:array, takeInstanceIds:array, idempotencyKey?:string }` | max, min, optional, createNpcTrade, get | 1541 |
-| 93 | POST | `/api/v1/npcs/:param/preview` | — | Member · npc:read | Preview | — | previewNpcAction | 1562 |
-| 94 | POST | `/api/v1/npcs/:param/play` | — | NPC manager · npc:read + npc:write | Command | `{ idempotencyKey?:string } (optional)` | optional, max, min, playNpcOnce | 1565 |
-| 95 | POST | `/api/v1/npcs/:param/run` | — | NPC manager · npc:read + npc:write | Command | `{ count:number }` | default, max, min, int, runNpcBatch | 1572 |
-| 96 | POST | `/api/v1/npcs/:param/pause` | — | NPC manager · npc:read + npc:write | Command | — | setNpcStatus | 1579 |
-| 97 | POST | `/api/v1/npcs/:param/resume` | — | NPC manager · npc:read + npc:write | Command | — | setNpcStatus | 1579 |
-| 98 | POST | `/api/v1/npcs/:param/retire` | — | NPC manager · npc:read + npc:write | Command | — | setNpcStatus | 1579 |
-| 99 | GET | `/api/v1/npc-trades` | requireScope | Member + trade:write | Read | — | listNpcTrades | 1596 |
-| 100 | GET | `/api/v1/npc-trades/:param` | requireScope | Member + trade:write | Read | — | getNpcTrade | 1601 |
-| 101 | POST | `/api/v1/npc-trades/:param/confirm` | requireScope | Member + trade:write | Command | — | confirmNpcTrade | 1606 |
-| 102 | POST | `/api/v1/npc-trades/:param/cancel` | requireScope | Member + trade:write | Command | — | cancelNpcTrade | 1617 |
-| 103 | GET | `/api/v1/admin/cards` | ensureStudioCatalogueRead, ensureContentRead | Editorial or scoped Studio catalogue reader · content:read | Read | — | isGlobalCollectionAdmin, listCards, get, join, map, filter, has | 1630 |
-| 104 | POST | `/api/v1/admin/cards` | ensureContentWrite | Editorial · content:write | Command | `cardBody` | createCard | 1683 |
-| 105 | POST | `/api/v1/admin/cards/bulk` | ensureContentWrite, ensureStepUp | Editorial · content:write · human step-up | Command | `{ ids:array, status:enum }` | max, bulkSetStatus | 1694 |
-| 106 | PATCH | `/api/v1/admin/cards/:param` | ensureContentWrite | Editorial · content:write | Command | `cardPatch` | updateCard | 1713 |
-| 107 | DELETE | `/api/v1/admin/cards/:param` | ensureContentWrite | Editorial · content:write | Command | — | archiveCard | 1718 |
-| 108 | POST | `/api/v1/admin/cards/:param/editions` | ensureContentWrite, ensureStepUp | Editorial · content:write · human step-up | Command | `{ name:string, subjectAssetId:idSchema, backgroundAssetId?:idSchema, recipeId?:idSchema, materials:array, effects?:array, variants?:object, status?:enum, parentEditionId?:idSchema, composition?:enum }` | max, min, optional, nullable, createEditionForCard | 1724 |
-| 109 | GET | `/api/v1/admin/cards/:param/prints` | ensureContentRead | Editorial · content:read | Read | — | listPrintProposals, printCoverageForCard | 1777 |
-| 110 | POST | `/api/v1/admin/cards/:param/prints` | ensureContentWrite, ensureStepUp | Editorial · content:write · human step-up | Command | `{ printNumber:string, role:enum, title:string, creativeDirection:string, sourceAssetId:idSchema, artworkAssetId?:idSchema, backgroundAssetId?:idSchema, rightsNote?:string, sourceRefs?:array, provenance?:record, finishKeys?:enum, status?:enum }` | max, min, optional, nullable, url, unknown, createPrintProposal | 1785 |
-| 111 | POST | `/api/v1/admin/cards/:param/merge` | ensureContentWrite, ensureStepUp | Editorial · content:write · human step-up | Command | `{ targetId:idSchema }` | mergeCards | 1823 |
-| 112 | GET | `/api/v1/admin/prints/:param` | ensureContentRead | Editorial · content:read | Read | — | getPrintProposal, listPrintProposalReviews | 1837 |
-| 113 | PATCH | `/api/v1/admin/prints/:param` | ensureContentWrite, ensureStepUp | Editorial · content:write · human step-up | Command | `{ role?:z, title?:string, creativeDirection?:string, sourceAssetId?:idSchema, artworkAssetId?:idSchema, backgroundAssetId?:idSchema, rightsNote?:string, sourceRefs?:array, finishKeys?:enum, expectedRevision?:number, note?:string }` | optional, max, min, nullable, url, positive, int, revisePrintProposal | 1845 |
-| 114 | POST | `/api/v1/admin/prints/:param/submit` | ensureContentWrite, ensureStepUp | Editorial · content:write · human step-up | Command | `{ expectedRevision?:number, note?:string }` | optional, positive, int, max, submitPrintProposal | 1884 |
-| 115 | POST | `/api/v1/admin/prints/:param/review` | ensureContentWrite, ensureStepUp | Editorial · content:write + print:review · human step-up | Command | `{ decision:enum, note?:string, expectedRevision?:number }` | optional, max, positive, int, reviewPrintProposal | 1905 |
-| 116 | POST | `/api/v1/admin/prints/:param/link` | ensureContentWrite, ensureStepUp | Editorial · content:write + print:review · human step-up | Command | `{ editionId:idSchema, expectedRevision?:number }` | optional, positive, int, linkApprovedEdition | 1927 |
-| 117 | GET | `/api/v1/admin/recipes` | ensureContentRead | Editorial · content:read | Read | — | — | 1950 |
-| 118 | POST | `/api/v1/admin/cards/:param/status` | ensureContentWrite, ensureStepUp | Editorial · content:write · human step-up | Command | `{ status:enum }` | setCardStatus | 1965 |
-| 119 | GET | `/api/v1/admin/tenant` | ensureContentRead | Editorial · content:read | Read | — | getTenantPublication | 1981 |
-| 120 | PATCH | `/api/v1/admin/tenant` | ensureContentWrite | Editorial · content:write | Command | `{ publicCatalogue?:boolean, blockedTags?:array }` | optional, max, updateTenantPublication | 1990 |
-| 121 | GET | `/api/v1/admin/taxonomy` | ensureContentRead | Editorial · content:read | Read | — | getTaxonomy | 2006 |
-| 122 | POST | `/api/v1/admin/taxonomy` | ensureContentWrite | Editorial · content:write | Command | `{ kind:enum, key:string, name:string, description?:string, parentId?:string, config?:unknown }` | max, min, optional, unknown, createTaxonomyItem | 2015 |
-| 123 | DELETE | `/api/v1/admin/taxonomy/:param/:param` | ensureContentWrite | Editorial · content:write | Command | — | archiveTaxonomyItem | 2035 |
-| 124 | GET | `/api/v1/admin/sets` | ensureContentRead | Editorial · content:read | Read | — | listSets | 2047 |
-| 125 | POST | `/api/v1/admin/sets` | ensureContentWrite | Editorial · content:write | Command | `{ slug:string, name:string, description:string, rewardAmount:number }` | max, min, nonnegative, int, createSet | 2056 |
-| 126 | PUT | `/api/v1/admin/sets/:param/members` | ensureContentWrite | Editorial · content:write | Command | `{ cardIds:array }` | max, replaceSetMembership | 2074 |
-| 127 | POST | `/api/v1/admin/sets/:param/publish` | ensureContentWrite | Editorial · content:write | Command | — | publishSet | 2086 |
-| 128 | POST | `/api/v1/admin/catalogue/publish` | ensureContentWrite, ensureStepUp, requireScope | Editorial · content:write + catalogue:publish · human step-up | Command | — | publishCatalogue | 2097 |
-| 129 | GET | `/api/v1/admin/catalogue/status` | ensureContentRead | Editorial · content:read | Read | — | activeRelease | 2109 |
-| 130 | GET | `/api/v1/admin/pools` | ensureContentRead | Editorial · content:read | Read | — | listPools | 2121 |
-| 131 | POST | `/api/v1/admin/pools` | ensureContentWrite | Editorial · content:write | Command | `{ slug:string, name:string, description:string, price:number, channelKey?:string, entries:object }` | max, min, nonnegative, int, optional, positive, createPool | 2130 |
-| 132 | GET | `/api/v1/admin/pools/:param` | ensureContentRead | Editorial · content:read | Read | — | getPoolDetail | 2153 |
-| 133 | PATCH | `/api/v1/admin/pools/:param` | ensureContentWrite | Editorial · content:write | Command | `{ expectedRevision:number, name?:string, description?:string, price?:number, entries?:object }` | positive, int, optional, max, min, nonnegative, updatePool | 2163 |
-| 134 | POST | `/api/v1/admin/pools/:param/publish` | ensureContentWrite | Editorial · content:write | Command | — | publishPool | 2187 |
-| 135 | POST | `/api/v1/admin/pools/:param/retire` | ensureContentWrite | Editorial · content:write | Command | — | retirePool | 2198 |
-| 136 | GET | `/api/v1/admin/wallet-recipients` | ensureEconomyWrite | Economy editor · economy:write | Read | — | listGrantRecipients | 2212 |
-| 137 | GET | `/api/v1/admin/economy` | ensureEconomyRead | Economy reader · economy:read | Read | — | getEconomy | 2221 |
-| 138 | PATCH | `/api/v1/admin/economy` | ensureEconomyWrite, requireRecentStrongAuth | Human economy editor · strong 30 min | Command | `{ expectedVersion:number, currencyName?:string, currencySymbol?:string, starterGrant?:number, dailyReward?:number, dailyCooldownSeconds?:number, recycleEnabled?:boolean, recycleRates?:record }` | positive, int, optional, max, min, nonnegative, updateEconomy | 2230 |
-| 139 | POST | `/api/v1/admin/wallets/:param/adjust` | ensureEconomyWrite, ensureStepUp | Human grants authority · recent strong proof | Command | `{ amount:z, reason:string }` | refine, int, max, min, adjustWallet | 2258 |
-| 140 | GET | `/api/v1/admin/wallets/:param` | ensureEconomyRead | Economy reader · economy:read | Read | — | getWalletSummary | 2288 |
-| 141 | GET | `/api/v1/admin/audit` | ensureEconomyRead | Economy reader · economy:read | Read | — | listAudit, get | 2298 |
-| 142 | GET | `/api/v1/admin/agents` | ensureOwner | Human owner or Super Admin | Read | — | listAgentGrants | 2309 |
-| 143 | POST | `/api/v1/admin/agents` | ensureOwner | Human owner of this Bot | Command | `{ agentName:string, representedUserId:idSchema, scopes:array, expiresInDays:number }` | max, min, int, createAgentGrant | 2318 |
-| 144 | POST | `/api/v1/admin/agents/:param/revoke` | ensureOwner | Human owner of this Bot | Command | — | revokeAgentGrant | 2336 |
-| 145 | GET | `/api/v1/admin/people` | ensureOps | Operations · ops:read | Read | — | listTenantMembers | 2351 |
-| 146 | GET | `/api/v1/admin/members` | ensureMemberAdmin | Human owner, Super Admin or members capability | Read | — | listMembers | 2360 |
-| 147 | GET | `/api/v1/admin/team` | ensureMemberAdmin | Human owner, Super Admin or members capability | Read | — | botForTenant, listBotAdmins, listBotInvitations | 2369 |
-| 148 | GET | `/api/v1/admin/assets` | ensureCollectionsRead | Collection reader · content:read | Read | — | listAssets, get | 2393 |
-| 149 | POST | `/api/v1/admin/assets` | ensureCollectionsWrite, ensureStepUp, requireScope | Collection editor · content:write + import:write · human step-up | Command | — | formData, get, isGlobalCollectionAdmin, includes, safeParse, optional, parse, unknown, uploadAsset, arrayBuffer, isArray | 2404 |
-| 150 | POST | `/api/v1/admin/variants/:param/back` | ensureContentWrite, requireScope | Editorial · content:write + render:write | Command | — | formData, get, createBackRenderAsset, arrayBuffer | 2501 |
-| 151 | POST | `/api/v1/admin/assets/:param/derivatives` | ensureContentWrite, requireScope | Editorial · content:write + render:write | Command | — | formData, get, includes, createDerivative, arrayBuffer | 2533 |
-| 152 | GET | `/api/v1/admin/assets/:param/bytes` | ensureContentRead | Editorial · content:read | Read | — | getAsset, readAsset | 2560 |
-| 153 | POST | `/api/v1/admin/imports/preview` | ensureContentRead | Editorial · content:read | Preview | `importManifest` | previewImport | 2580 |
-| 154 | GET | `/api/v1/admin/imports` | ensureContentRead | Editorial · content:read | Read | — | importRuns | 2591 |
-| 155 | POST | `/api/v1/admin/imports` | ensureContentWrite, requireScope | Editorial · content:write + import:write | Command | `importManifest` | commitImport | 2602 |
-| 156 | POST | `/api/v1/admin/renders/queue` | ensureContentWrite, requireScope | Editorial · content:write + render:write | Command | `{ force?:boolean, collection?:string }` | catch, optional, max, min, trim, createRenderJobs | 2613 |
-| 157 | GET | `/api/v1/admin/jobs` | ensureOps | Operations · ops:read | Read | — | listRenderJobs, get | 2636 |
-| 158 | POST | `/api/v1/admin/jobs/:param/claim` | ensureOps, requireScope | Operations · ops:read + render:write | Command | — | claimRenderJob | 2645 |
-| 159 | POST | `/api/v1/admin/jobs/:param/complete` | ensureOps, requireScope | Operations · ops:read + render:write | Command | — | formData, get, isInteger, completeRenderJob, arrayBuffer | 2659 |
-| 160 | POST | `/api/v1/admin/jobs/:param/fail` | ensureOps, requireScope | Operations · ops:read + render:write | Command | `{ message:string, attempt:number }` | max, min, int, failRenderJob | 2688 |
-| 161 | POST | `/api/v1/admin/generation/plan` | ensureContentWrite | Editorial · content:write | Command | `{ prompt:string, model?:string, count?:number }` | max, min, optional, int, planGeneration | 2707 |
-| 162 | GET | `/api/v1/admin/generation/jobs` | ensureContentRead | Editorial · content:read | Read | — | listGenerationJobs | 2726 |
-| 163 | GET | `/api/v1/admin/generation/jobs/:param` | ensureContentRead | Editorial · content:read | Read | — | getGenerationJob | 2736 |
-| 164 | POST | `/api/v1/admin/generation/jobs/:param/submit` | ensureContentWrite | Editorial · content:write | Command | — | submitGeneration | 2747 |
-| 165 | POST | `/api/v1/admin/generation/jobs/:param/review` | ensureContentWrite | Editorial · content:write | Command | `{ decision:enum }` | reviewGeneration | 2759 |
-| 166 | POST | `/api/v1/admin/generation/jobs/:param/adopt` | ensureContentWrite | Editorial · content:write | Command | — | adoptGeneration | 2772 |
-| 167 | GET | `/api/v1/admin/topics` | ensureContentRead | Editorial · content:read | Read | — | listTopicPolicies | 2786 |
-| 168 | POST | `/api/v1/admin/topics` | ensureContentWrite | Editorial · content:write | Command | `{ channelKey:string, name:string, excludeTags:array }` | max, min, createTopicPolicy | 2795 |
-| 169 | PATCH | `/api/v1/admin/topics/:param` | ensureContentWrite | Editorial · content:write | Command | `{ active:boolean }` | setTopicPolicyActive | 2812 |
-| 170 | GET | `/api/v1/admin/backup/manifest` | ensureOps | Operations · ops:read | Read | — | backupManifest | 2824 |
-| 171 | POST | `/api/v1/admin/outbox/process` | ensureOps | Operations · ops:read | Command | — | processOutbox | 2834 |
-| 172 | GET | `/api/v1/ops/status` | ensureOps | Operations · ops:read | Read | — | operationsStatus | 2844 |
-| 173 | GET | `/api/v1/admin/status` | ensureOps | Operations · ops:read | Read | — | operationsStatus | 2844 |
-| 174 | GET | `/api/v1/bots` | — | Member · own Bots | Read | — | listBotsForUser | 2855 |
-| 175 | POST | `/api/v1/bots` | ensureStepUp | Protected account · human step-up | Command | `{ name:string, slug?:string, description?:string }` | max, min, optional, createBot | 2859 |
-| 176 | POST | `/api/v1/invitations/accept` | — | Protected account and matching invitation | Command | `{ token:string }` | max, min, acceptBotInvitation | 2872 |
-| 177 | GET | `/api/v1/admin/bot` | ensureOps | Operations · ops:read | Read | — | botForTenant | 2881 |
-| 178 | PATCH | `/api/v1/admin/bot` | ensureContentWrite | Editorial · content:write | Command | `{ aiArtEnabled:boolean }` | botForTenant, batch, bind, prepare, stringify | 2896 |
-| 179 | POST | `/api/v1/admin/bot/invitations` | ensureStepUp | Owner or members capability · human step-up | Command | `{ email:string, capabilities:array, expiresInDays?:number }` | botForTenant, max, email, min, optional, int, createBotInvitation | 2942 |
-| 180 | PATCH | `/api/v1/admin/bot/admins/:param` | ensureOwner, ensureStepUp | Human owner or Super Admin · human step-up | Command | `{ capabilities:array, selfGrantsEnabled:boolean, grantLimit:number, reason:string }` | botForTenant, max, min, int, validateCapabilities, includes, batch, bind, prepare, stringify, trim | 2964 |
-| 181 | POST | `/api/v1/admin/bot/admins/:param/revoke` | ensureStepUp | Bot owner · human step-up | Command | — | botForTenant, revokeBotAdmin | 3071 |
-| 182 | GET | `/api/v1/admin/collections` | ensureCollectionsRead | Collection reader · content:read | Read | — | listCollections | 3090 |
-| 183 | POST | `/api/v1/admin/collections` | ensureCollectionsWrite, ensureStepUp | Collection editor · content:write · human step-up | Command | `{ name:string, slug?:string, description?:string, scope:enum, logoUrl?:string, bannerUrl?:string, backUrl?:string, accent?:string, status?:enum, viewAudience?:enum, sourceWork?:string, sourceContext?:string, contentAdvisory?:string, featured?:boolean }` | max, min, optional, default, createCollection | 3099 |
-| 184 | GET | `/api/v1/admin/collections/:param` | ensureCollectionsRead | Collection reader · content:read | Read | — | catch, getCollection, listCollectionCards | 3128 |
-| 185 | PATCH | `/api/v1/admin/collections/:param` | ensureCollectionsWrite, ensureStepUp | Collection editor · content:write · human step-up | Command | `{ name?:string, description?:string, logoUrl?:string, bannerUrl?:string, backUrl?:string, accent?:string, status?:enum, sort?:number, viewAudience?:enum, sourceWork?:string, sourceContext?:string, contentAdvisory?:string, featured?:boolean, expectedVersion?:number }` | optional, max, min, nullable, int, positive, updateCollection | 3146 |
-| 186 | POST | `/api/v1/admin/collections/:param/cards` | ensureCollectionsWrite, ensureStepUp | Collection editor · content:write · human step-up | Command | `{ cardIds:array }` | max, min, addCollectionCards | 3176 |
-| 187 | DELETE | `/api/v1/admin/collections/:param/cards/:param` | ensureCollectionsWrite, ensureStepUp | Collection editor · content:write · human step-up | Command | — | removeCollectionCard | 3189 |
-| 188 | POST | `/api/v1/admin/collections/:param/enable` | ensureContentWrite, ensureStepUp | Editorial · content:write · human step-up | Command | `{ enabled:boolean }` | enableCollection | 3203 |
-| 189 | GET | `/api/v1/admin/collections/:param/viewers` | ensureCollectionsRead | Collection reader · content:read | Read | — | listCollectionViewers | 3217 |
-| 190 | POST | `/api/v1/admin/collections/:param/viewers` | ensureCollectionsWrite, ensureStepUp | Collection editor · content:write · human step-up | Command | `{ userIds:array }` | max, setCollectionViewers | 3228 |
-| 191 | GET | `/api/v1/admin/collections/:param/progress` | ensureCollectionsRead | Collection reader · content:read | Read | — | collectionProgress | 3241 |
-| 192 | GET | `/api/v1/admin/achievements` | ensureContentRead | Editorial · content:read | Read | — | listAchievements | 3254 |
-| 193 | POST | `/api/v1/admin/achievements/backfill` | ensureContentWrite, ensureStepUp | Editorial · content:write · human step-up | Command | — | min, max, get, backfillAchievements | 3263 |
-| 194 | POST | `/api/v1/admin/achievements` | ensureContentWrite, ensureStepUp | Editorial · content:write · human step-up | Command | `{ scope:enum, key:string, name:string, description:string, criteria:record, reward?:record, visibility?:enum, artKey?:string, category?:string }` | default, max, min, unknown, optional, createAchievement | 3276 |
-| 195 | GET | `/api/v1/admin/gifts` | ensureEconomyRead | Economy reader · economy:read | Read | — | listAdminGiftCampaigns | 3300 |
-| 196 | POST | `/api/v1/admin/gifts/preview` | ensureEconomyWrite | Human economy editor · strong 15 min | Preview | `giftSchema` | previewAdminGift | 3309 |
-| 197 | POST | `/api/v1/admin/gifts` | ensureEconomyWrite, ensureStepUp | Human economy editor · strong 15 min | Command | `giftSchema` | sendAdminGift | 3325 |
-| 198 | POST | `/api/v1/admin/gifts/:param/retry` | ensureEconomyWrite, ensureStepUp | Human economy editor · strong 15 min | Command | — | processGiftCampaign | 3339 |
-| 199 | GET | `/api/v1/platform/overview` | requireSuperAdmin | Human Super Admin | Read | — | — | 3353 |
-| 200 | GET | `/api/v1/platform/accounts` | requireSuperAdmin | Human Super Admin | Read | — | — | 3405 |
-| 201 | GET | `/api/v1/platform/people` | requireSuperAdmin | Human Super Admin | Read | — | listPlatformPeople, get | 3423 |
-| 202 | GET | `/api/v1/platform/roles` | requireSuperAdmin | Human Super Admin | Read | — | listPlatformRoleAssignments | 3438 |
-| 203 | POST | `/api/v1/platform/roles` | requireSuperAdmin, ensureStepUp | Human Super Admin · human step-up | Command | `{ userId:idSchema, role:enum, scopes?:boolean, reason:string }` | optional, max, min, assignPlatformRole | 3447 |
-| 204 | POST | `/api/v1/platform/roles/:param/revoke` | requireSuperAdmin, ensureStepUp | Human Super Admin · human step-up | Command | `{ role:enum, reason:string }` | max, min, revokePlatformRole | 3471 |
-| 205 | PATCH | `/api/v1/platform/installations/:param` | requireSuperAdmin, ensureStepUp | Human Super Admin · human step-up | Command | `{ channelAllowlist?:string, gameEnabled?:boolean, websiteEnabled?:boolean, apiEnabled?:boolean, publicCatalogueEnabled?:boolean, adminGuiEnabled?:boolean, active?:boolean }` | optional, max, regex, push, stringify, replace, toLowerCase, run, bind, prepare, join | 3490 |
-| 206 | POST | `/api/v1/platform/bots/:param/status` | requireSuperAdmin, ensureStepUp | Human Super Admin · human step-up | Command | `{ status:enum }` | run, bind, prepare, stringify | 3565 |
-| 207 | GET | `/api/v1/platform/collections` | requireSuperAdmin | Human Super Admin | Read | — | filter, listCollections | 3607 |
+| 63 | POST | `/api/v1/trades/expire` | ensureOps, requireScope, ensureStepUp | Operations · ops:read + ops:maintain · human step-up | Command | — | expireTrades | 1237 |
+| 64 | GET | `/api/v1/gifts` | requireScope | Member + trade:write | Read | — | listGifts | 1248 |
+| 65 | POST | `/api/v1/gifts` | requireScope | Member + trade:write | Command | `{ recipientEmail:string, instanceId:idSchema, note?:string }` | max, email, optional, createGift | 1253 |
+| 66 | GET | `/api/v1/me/memberships` | requireScope | Member + profile:read | Read | — | getMyMemberships | 1267 |
+| 67 | POST | `/api/v1/me/join` | — | Human album admission | Command | — | joinMainAlbum | 1277 |
+| 68 | POST | `/api/v1/admin/members/:param/status` | ensureMemberAdmin, ensureStepUp | Human owner, Super Admin or members capability · human step-up | Command | `{ status:enum, reason:string }` | max, min, setMemberStatus | 1292 |
+| 69 | GET | `/api/v1/achievements` | requireScope | Member + profile:read | Read | — | listAchievements | 1311 |
+| 70 | POST | `/api/v1/achievements/evaluate` | requireScope | Member + reward:claim | Command | — | evaluateAchievements | 1316 |
+| 71 | GET | `/api/v1/gifts/received` | requireScope | Member + trade:write | Read | — | listMyGiftReceipts | 1326 |
+| 72 | GET | `/api/v1/shares` | requireScope | Member + profile:read | Read | — | listShareLinks | 1336 |
+| 73 | POST | `/api/v1/shares` | requireScope | Member + profile:write | Command | `{ expiresInDays?:number, kind?:z, targetId?:idSchema }` | optional, max, min, int, createShareLink | 1341 |
+| 74 | POST | `/api/v1/shares/:param/revoke` | requireScope | Member + profile:write | Command | — | revokeShareLink | 1356 |
+| 75 | POST | `/api/v1/missions/inspect/:param` | — | Human session and owned copy | Command | — | recordOwnedInspection | 1369 |
+| 76 | GET | `/api/v1/missions/daily` | requireScope | Member + missions:read | Read | — | getDailyMissions | 1379 |
+| 77 | POST | `/api/v1/missions/daily/claim` | requireScope | Member + missions:claim | Command | `{ key:string }` | max, min, claimDailyMission, get | 1389 |
+| 78 | GET | `/api/v1/npcs/lounge` | requireNpcRead | Member · npc:read | Read | — | listNpcProfiles | 1406 |
+| 79 | GET | `/api/v1/npcs/presets` | requireNpcManager | NPC manager · npc:read + npc:write | Read | — | listNpcPresets | 1415 |
+| 80 | GET | `/api/v1/npcs/admin` | — | NPC manager · npc:read + npc:write | Read | — | getNpcAdminOverview | 1424 |
+| 81 | GET | `/api/v1/npcs` | requireNpcManager | NPC manager · npc:read + npc:write | Read | — | listNpcs | 1432 |
+| 82 | POST | `/api/v1/npcs` | requireNpcManager | NPC manager · npc:read + npc:write | Command | `{ name:string, presetKey:string, bio?:string, avatarUrl?:string, goalCollectionId?:idSchema, poolSlug?:string, startingBalance?:number, scheduleEnabled?:boolean, intervalMinutes?:number }` | max, min, optional, nullable, int, createNpc | 1437 |
+| 83 | POST | `/api/v1/npcs/batch` | requireNpcManager | NPC manager · npc:read + npc:write | Command | `{ presetKeys:array, prefix?:string, goalCollectionId?:idSchema }` | max, min, optional, nullable, createNpcBatch | 1455 |
+| 84 | PATCH | `/api/v1/npcs/limits` | requireNpcManager | NPC manager · npc:read + npc:write | Command | `{ maxNpcs?:number, maxDrawsPerDay?:number, pausedAll?:boolean }` | optional, max, min, int, setNpcLimits | 1472 |
+| 85 | POST | `/api/v1/npcs/run-scheduled` | requireNpcManager | NPC manager · npc:read + npc:write | Command | — | runDueNpcs | 1489 |
+| 86 | GET | `/api/v1/npcs/:param` | requireNpcRead | Member · npc:read | Read | — | getNpc | 1500 |
+| 87 | PATCH | `/api/v1/npcs/:param` | requireNpcManager | NPC manager · npc:read + npc:write | Command | `{ name?:string, bio?:string, avatarUrl?:string, presetKey?:string, goalCollectionId?:idSchema, poolSlug?:string, scheduleEnabled?:boolean, intervalMinutes?:number }` | optional, max, min, nullable, int, updateNpc | 1504 |
+| 88 | GET | `/api/v1/npcs/:param/actions` | — | Member · npc:read | Read | — | listNpcActions | 1521 |
+| 89 | GET | `/api/v1/npcs/:param/compare` | — | Member · npc:read | Read | — | compareNpc | 1524 |
+| 90 | GET | `/api/v1/npcs/:param/trade-offers` | requireNpcRead | Member · npc:read | Read | — | npcTradeOffers | 1527 |
+| 91 | POST | `/api/v1/npcs/:param/trade-preview` | requireScope | Member + trade:write | Preview | `{ giveInstanceIds:array, takeInstanceIds:array }` | max, min, previewNpcTrade | 1531 |
+| 92 | POST | `/api/v1/npcs/:param/trades` | requireScope | Member + trade:write | Command | `{ giveInstanceIds:array, takeInstanceIds:array, idempotencyKey?:string }` | max, min, optional, createNpcTrade, get | 1543 |
+| 93 | POST | `/api/v1/npcs/:param/preview` | — | Member · npc:read | Preview | — | previewNpcAction | 1564 |
+| 94 | POST | `/api/v1/npcs/:param/play` | — | NPC manager · npc:read + npc:write | Command | `{ idempotencyKey?:string } (optional)` | optional, max, min, playNpcOnce | 1567 |
+| 95 | POST | `/api/v1/npcs/:param/run` | — | NPC manager · npc:read + npc:write | Command | `{ count:number }` | default, max, min, int, runNpcBatch | 1574 |
+| 96 | POST | `/api/v1/npcs/:param/pause` | — | NPC manager · npc:read + npc:write | Command | — | setNpcStatus | 1581 |
+| 97 | POST | `/api/v1/npcs/:param/resume` | — | NPC manager · npc:read + npc:write | Command | — | setNpcStatus | 1581 |
+| 98 | POST | `/api/v1/npcs/:param/retire` | — | NPC manager · npc:read + npc:write | Command | — | setNpcStatus | 1581 |
+| 99 | GET | `/api/v1/npc-trades` | requireScope | Member + trade:write | Read | — | listNpcTrades | 1598 |
+| 100 | GET | `/api/v1/npc-trades/:param` | requireScope | Member + trade:write | Read | — | getNpcTrade | 1603 |
+| 101 | POST | `/api/v1/npc-trades/:param/confirm` | requireScope | Member + trade:write | Command | — | confirmNpcTrade | 1608 |
+| 102 | POST | `/api/v1/npc-trades/:param/cancel` | requireScope | Member + trade:write | Command | — | cancelNpcTrade | 1619 |
+| 103 | GET | `/api/v1/admin/cards` | ensureStudioCatalogueRead, ensureContentRead | Editorial or scoped Studio catalogue reader · content:read | Read | — | isGlobalCollectionAdmin, listCards, get, join, map, filter, has | 1632 |
+| 104 | POST | `/api/v1/admin/cards` | ensureContentWrite | Editorial · content:write | Command | `cardBody` | createCard | 1685 |
+| 105 | POST | `/api/v1/admin/cards/bulk` | ensureContentWrite, ensureStepUp | Editorial · content:write · human step-up | Command | `{ ids:array, status:enum }` | max, bulkSetStatus | 1696 |
+| 106 | PATCH | `/api/v1/admin/cards/:param` | ensureContentWrite | Editorial · content:write | Command | `cardPatch` | updateCard | 1715 |
+| 107 | DELETE | `/api/v1/admin/cards/:param` | ensureContentWrite | Editorial · content:write | Command | — | archiveCard | 1720 |
+| 108 | POST | `/api/v1/admin/cards/:param/editions` | ensureContentWrite, ensureStepUp | Editorial · content:write · human step-up | Command | `{ name:string, subjectAssetId:idSchema, backgroundAssetId?:idSchema, recipeId?:idSchema, materials:array, effects?:array, variants?:object, status?:enum, parentEditionId?:idSchema, composition?:enum }` | max, min, optional, nullable, createEditionForCard | 1726 |
+| 109 | GET | `/api/v1/admin/cards/:param/prints` | ensureContentRead | Editorial · content:read | Read | — | listPrintProposals, printCoverageForCard | 1779 |
+| 110 | POST | `/api/v1/admin/cards/:param/prints` | ensureContentWrite, ensureStepUp | Editorial · content:write · human step-up | Command | `{ printNumber:string, role:enum, title:string, creativeDirection:string, sourceAssetId:idSchema, artworkAssetId?:idSchema, backgroundAssetId?:idSchema, rightsNote?:string, sourceRefs?:array, provenance?:record, finishKeys?:enum, status?:enum }` | max, min, optional, nullable, url, unknown, createPrintProposal | 1787 |
+| 111 | POST | `/api/v1/admin/cards/:param/merge` | ensureContentWrite, ensureStepUp | Editorial · content:write · human step-up | Command | `{ targetId:idSchema }` | mergeCards | 1825 |
+| 112 | GET | `/api/v1/admin/prints/:param` | ensureContentRead | Editorial · content:read | Read | — | getPrintProposal, listPrintProposalReviews | 1839 |
+| 113 | PATCH | `/api/v1/admin/prints/:param` | ensureContentWrite, ensureStepUp | Editorial · content:write · human step-up | Command | `{ role?:z, title?:string, creativeDirection?:string, sourceAssetId?:idSchema, artworkAssetId?:idSchema, backgroundAssetId?:idSchema, rightsNote?:string, sourceRefs?:array, finishKeys?:enum, expectedRevision?:number, note?:string }` | optional, max, min, nullable, url, positive, int, revisePrintProposal | 1847 |
+| 114 | POST | `/api/v1/admin/prints/:param/submit` | ensureContentWrite, ensureStepUp | Editorial · content:write · human step-up | Command | `{ expectedRevision?:number, note?:string }` | optional, positive, int, max, submitPrintProposal | 1886 |
+| 115 | POST | `/api/v1/admin/prints/:param/review` | ensureContentWrite, ensureStepUp | Editorial · content:write + print:review · human step-up | Command | `{ decision:enum, note?:string, expectedRevision?:number }` | optional, max, positive, int, reviewPrintProposal | 1907 |
+| 116 | POST | `/api/v1/admin/prints/:param/link` | ensureContentWrite, ensureStepUp | Editorial · content:write + print:review · human step-up | Command | `{ editionId:idSchema, expectedRevision?:number }` | optional, positive, int, linkApprovedEdition | 1929 |
+| 117 | GET | `/api/v1/admin/recipes` | ensureContentRead | Editorial · content:read | Read | — | — | 1952 |
+| 118 | POST | `/api/v1/admin/cards/:param/status` | ensureContentWrite, ensureStepUp | Editorial · content:write · human step-up | Command | `{ status:enum }` | setCardStatus | 1967 |
+| 119 | GET | `/api/v1/admin/tenant` | ensureContentRead | Editorial · content:read | Read | — | getTenantPublication | 1983 |
+| 120 | PATCH | `/api/v1/admin/tenant` | ensureContentWrite | Editorial · content:write | Command | `{ publicCatalogue?:boolean, blockedTags?:array }` | optional, max, updateTenantPublication | 1992 |
+| 121 | GET | `/api/v1/admin/taxonomy` | ensureContentRead | Editorial · content:read | Read | — | getTaxonomy | 2008 |
+| 122 | POST | `/api/v1/admin/taxonomy` | ensureContentWrite | Editorial · content:write | Command | `{ kind:enum, key:string, name:string, description?:string, parentId?:string, config?:unknown }` | max, min, optional, unknown, createTaxonomyItem | 2017 |
+| 123 | DELETE | `/api/v1/admin/taxonomy/:param/:param` | ensureContentWrite | Editorial · content:write | Command | — | archiveTaxonomyItem | 2037 |
+| 124 | GET | `/api/v1/admin/sets` | ensureContentRead | Editorial · content:read | Read | — | listSets | 2049 |
+| 125 | POST | `/api/v1/admin/sets` | ensureContentWrite | Editorial · content:write | Command | `{ slug:string, name:string, description:string, rewardAmount:number }` | max, min, nonnegative, int, createSet | 2058 |
+| 126 | PUT | `/api/v1/admin/sets/:param/members` | ensureContentWrite | Editorial · content:write | Command | `{ cardIds:array }` | max, replaceSetMembership | 2076 |
+| 127 | POST | `/api/v1/admin/sets/:param/publish` | ensureContentWrite | Editorial · content:write | Command | — | publishSet | 2088 |
+| 128 | POST | `/api/v1/admin/catalogue/publish` | ensureContentWrite, ensureStepUp, requireScope | Editorial · content:write + catalogue:publish · human step-up | Command | — | publishCatalogue | 2099 |
+| 129 | GET | `/api/v1/admin/catalogue/status` | ensureContentRead | Editorial · content:read | Read | — | activeRelease | 2111 |
+| 130 | GET | `/api/v1/admin/pools` | ensureContentRead | Editorial · content:read | Read | — | listPools | 2123 |
+| 131 | POST | `/api/v1/admin/pools` | ensureContentWrite | Editorial · content:write | Command | `{ slug:string, name:string, description:string, price:number, channelKey?:string, entries:object }` | max, min, nonnegative, int, optional, positive, createPool | 2132 |
+| 132 | GET | `/api/v1/admin/pools/:param` | ensureContentRead | Editorial · content:read | Read | — | getPoolDetail | 2155 |
+| 133 | PATCH | `/api/v1/admin/pools/:param` | ensureContentWrite | Editorial · content:write | Command | `{ expectedRevision:number, name?:string, description?:string, price?:number, entries?:object }` | positive, int, optional, max, min, nonnegative, updatePool | 2165 |
+| 134 | POST | `/api/v1/admin/pools/:param/publish` | ensureContentWrite | Editorial · content:write | Command | — | publishPool | 2189 |
+| 135 | POST | `/api/v1/admin/pools/:param/retire` | ensureContentWrite | Editorial · content:write | Command | — | retirePool | 2200 |
+| 136 | GET | `/api/v1/admin/wallet-recipients` | ensureEconomyWrite | Economy editor · economy:write | Read | — | listGrantRecipients | 2214 |
+| 137 | GET | `/api/v1/admin/economy` | ensureEconomyRead | Economy reader · economy:read | Read | — | getEconomy | 2223 |
+| 138 | PATCH | `/api/v1/admin/economy` | ensureEconomyWrite, requireRecentStrongAuth | Human economy editor · strong 30 min | Command | `{ expectedVersion:number, currencyName?:string, currencySymbol?:string, starterGrant?:number, dailyReward?:number, dailyCooldownSeconds?:number, recycleEnabled?:boolean, recycleRates?:record }` | positive, int, optional, max, min, nonnegative, updateEconomy | 2232 |
+| 139 | POST | `/api/v1/admin/wallets/:param/adjust` | ensureEconomyWrite, ensureStepUp | Human grants authority · recent strong proof | Command | `{ amount:z, reason:string }` | refine, int, max, min, adjustWallet | 2260 |
+| 140 | GET | `/api/v1/admin/wallets/:param` | ensureEconomyRead | Economy reader · economy:read | Read | — | getWalletSummary | 2290 |
+| 141 | GET | `/api/v1/admin/audit` | ensureEconomyRead | Economy reader · economy:read | Read | — | listAudit, get | 2300 |
+| 142 | GET | `/api/v1/admin/agents` | ensureOwner | Human owner or Super Admin | Read | — | listAgentGrants | 2311 |
+| 143 | POST | `/api/v1/admin/agents` | ensureOwner | Human owner of this Bot | Command | `{ agentName:string, representedUserId:idSchema, scopes:array, expiresInDays:number }` | max, min, int, createAgentGrant | 2320 |
+| 144 | POST | `/api/v1/admin/agents/:param/revoke` | ensureOwner | Human owner of this Bot | Command | — | revokeAgentGrant | 2338 |
+| 145 | GET | `/api/v1/admin/people` | ensureOps | Operations · ops:read | Read | — | listTenantMembers | 2353 |
+| 146 | GET | `/api/v1/admin/members` | ensureMemberAdmin | Human owner, Super Admin or members capability | Read | — | listMembers | 2362 |
+| 147 | GET | `/api/v1/admin/team` | ensureMemberAdmin | Human owner, Super Admin or members capability | Read | — | botForTenant, listBotAdmins, listBotInvitations | 2371 |
+| 148 | GET | `/api/v1/admin/assets` | ensureCollectionsRead | Collection reader · content:read | Read | — | listAssets, get | 2395 |
+| 149 | POST | `/api/v1/admin/assets` | ensureCollectionsWrite, ensureStepUp, requireScope | Collection editor · content:write + import:write · human step-up | Command | — | formData, get, isGlobalCollectionAdmin, includes, safeParse, optional, parse, unknown, uploadAsset, arrayBuffer, isArray | 2406 |
+| 150 | POST | `/api/v1/admin/variants/:param/back` | ensureContentWrite, requireScope | Editorial · content:write + render:write | Command | — | formData, get, createBackRenderAsset, arrayBuffer | 2503 |
+| 151 | POST | `/api/v1/admin/assets/:param/derivatives` | ensureContentWrite, requireScope | Editorial · content:write + render:write | Command | — | formData, get, includes, createDerivative, arrayBuffer | 2535 |
+| 152 | GET | `/api/v1/admin/assets/:param/bytes` | ensureContentRead | Editorial · content:read | Read | — | getAsset, readAsset | 2562 |
+| 153 | POST | `/api/v1/admin/imports/preview` | ensureContentRead | Editorial · content:read | Preview | `importManifest` | previewImport | 2582 |
+| 154 | GET | `/api/v1/admin/imports` | ensureContentRead | Editorial · content:read | Read | — | importRuns | 2593 |
+| 155 | POST | `/api/v1/admin/imports` | ensureContentWrite, requireScope | Editorial · content:write + import:write | Command | `importManifest` | commitImport | 2604 |
+| 156 | POST | `/api/v1/admin/renders/queue` | ensureContentWrite, requireScope | Editorial · content:write + render:write | Command | `{ force?:boolean, collection?:string }` | catch, optional, max, min, trim, createRenderJobs | 2615 |
+| 157 | GET | `/api/v1/admin/jobs` | ensureOps | Operations · ops:read | Read | — | listRenderJobs, get | 2638 |
+| 158 | POST | `/api/v1/admin/jobs/:param/claim` | ensureOps, requireScope | Operations · ops:read + render:write | Command | — | claimRenderJob | 2647 |
+| 159 | POST | `/api/v1/admin/jobs/:param/complete` | ensureOps, requireScope | Operations · ops:read + render:write | Command | — | formData, get, isInteger, completeRenderJob, arrayBuffer | 2661 |
+| 160 | POST | `/api/v1/admin/jobs/:param/fail` | ensureOps, requireScope | Operations · ops:read + render:write | Command | `{ message:string, attempt:number }` | max, min, int, failRenderJob | 2690 |
+| 161 | POST | `/api/v1/admin/generation/plan` | ensureContentWrite | Editorial · content:write | Command | `{ prompt:string, model?:string, count?:number }` | max, min, optional, int, planGeneration | 2709 |
+| 162 | GET | `/api/v1/admin/generation/jobs` | ensureContentRead | Editorial · content:read | Read | — | listGenerationJobs | 2728 |
+| 163 | GET | `/api/v1/admin/generation/jobs/:param` | ensureContentRead | Editorial · content:read | Read | — | getGenerationJob | 2738 |
+| 164 | POST | `/api/v1/admin/generation/jobs/:param/submit` | ensureContentWrite | Editorial · content:write | Command | — | submitGeneration | 2749 |
+| 165 | POST | `/api/v1/admin/generation/jobs/:param/review` | ensureContentWrite | Editorial · content:write | Command | `{ decision:enum }` | reviewGeneration | 2761 |
+| 166 | POST | `/api/v1/admin/generation/jobs/:param/adopt` | ensureContentWrite | Editorial · content:write | Command | — | adoptGeneration | 2774 |
+| 167 | GET | `/api/v1/admin/topics` | ensureContentRead | Editorial · content:read | Read | — | listTopicPolicies | 2788 |
+| 168 | POST | `/api/v1/admin/topics` | ensureContentWrite | Editorial · content:write | Command | `{ channelKey:string, name:string, excludeTags:array }` | max, min, createTopicPolicy | 2797 |
+| 169 | PATCH | `/api/v1/admin/topics/:param` | ensureContentWrite | Editorial · content:write | Command | `{ active:boolean }` | setTopicPolicyActive | 2814 |
+| 170 | GET | `/api/v1/admin/backup/manifest` | ensureOps | Operations · ops:read | Read | — | backupManifest | 2826 |
+| 171 | POST | `/api/v1/admin/outbox/process` | ensureOps, requireScope, ensureStepUp | Operations · ops:read + ops:maintain · human step-up | Command | — | processOutbox | 2836 |
+| 172 | GET | `/api/v1/ops/status` | ensureOps | Operations · ops:read | Read | — | operationsStatus | 2848 |
+| 173 | GET | `/api/v1/admin/status` | ensureOps | Operations · ops:read | Read | — | operationsStatus | 2848 |
+| 174 | GET | `/api/v1/bots` | — | Member · own Bots | Read | — | listBotsForUser | 2859 |
+| 175 | POST | `/api/v1/bots` | ensureStepUp | Protected account · human step-up | Command | `{ name:string, slug?:string, description?:string }` | max, min, optional, createBot | 2863 |
+| 176 | POST | `/api/v1/invitations/accept` | — | Protected account and matching invitation | Command | `{ token:string }` | max, min, acceptBotInvitation | 2876 |
+| 177 | GET | `/api/v1/admin/bot` | ensureOps | Operations · ops:read | Read | — | botForTenant | 2885 |
+| 178 | PATCH | `/api/v1/admin/bot` | ensureContentWrite | Editorial · content:write | Command | `{ aiArtEnabled:boolean }` | botForTenant, batch, bind, prepare, stringify | 2900 |
+| 179 | POST | `/api/v1/admin/bot/invitations` | ensureStepUp | Owner or members capability · human step-up | Command | `{ email:string, capabilities:array, expiresInDays?:number }` | botForTenant, max, email, min, optional, int, createBotInvitation | 2946 |
+| 180 | PATCH | `/api/v1/admin/bot/admins/:param` | ensureOwner, ensureStepUp | Human owner or Super Admin · human step-up | Command | `{ capabilities:array, selfGrantsEnabled:boolean, grantLimit:number, reason:string }` | botForTenant, max, min, int, validateCapabilities, includes, batch, bind, prepare, stringify, trim | 2968 |
+| 181 | POST | `/api/v1/admin/bot/admins/:param/revoke` | ensureStepUp | Bot owner · human step-up | Command | — | botForTenant, revokeBotAdmin | 3075 |
+| 182 | GET | `/api/v1/admin/collections` | ensureCollectionsRead | Collection reader · content:read | Read | — | listCollections | 3094 |
+| 183 | POST | `/api/v1/admin/collections` | ensureCollectionsWrite, ensureStepUp | Collection editor · content:write · human step-up | Command | `{ name:string, slug?:string, description?:string, scope:enum, logoUrl?:string, bannerUrl?:string, backUrl?:string, accent?:string, status?:enum, viewAudience?:enum, sourceWork?:string, sourceContext?:string, contentAdvisory?:string, featured?:boolean }` | max, min, optional, default, createCollection | 3103 |
+| 184 | GET | `/api/v1/admin/collections/:param` | ensureCollectionsRead | Collection reader · content:read | Read | — | catch, getCollection, listCollectionCards | 3132 |
+| 185 | PATCH | `/api/v1/admin/collections/:param` | ensureCollectionsWrite, ensureStepUp | Collection editor · content:write · human step-up | Command | `{ name?:string, description?:string, logoUrl?:string, bannerUrl?:string, backUrl?:string, accent?:string, status?:enum, sort?:number, viewAudience?:enum, sourceWork?:string, sourceContext?:string, contentAdvisory?:string, featured?:boolean, expectedVersion?:number }` | optional, max, min, nullable, int, positive, updateCollection | 3150 |
+| 186 | POST | `/api/v1/admin/collections/:param/cards` | ensureCollectionsWrite, ensureStepUp | Collection editor · content:write · human step-up | Command | `{ cardIds:array }` | max, min, addCollectionCards | 3180 |
+| 187 | DELETE | `/api/v1/admin/collections/:param/cards/:param` | ensureCollectionsWrite, ensureStepUp | Collection editor · content:write · human step-up | Command | — | removeCollectionCard | 3193 |
+| 188 | POST | `/api/v1/admin/collections/:param/enable` | ensureContentWrite, ensureStepUp | Editorial · content:write · human step-up | Command | `{ enabled:boolean }` | enableCollection | 3207 |
+| 189 | GET | `/api/v1/admin/collections/:param/viewers` | ensureCollectionsRead | Collection reader · content:read | Read | — | listCollectionViewers | 3221 |
+| 190 | POST | `/api/v1/admin/collections/:param/viewers` | ensureCollectionsWrite, ensureStepUp | Collection editor · content:write · human step-up | Command | `{ userIds:array }` | max, setCollectionViewers | 3232 |
+| 191 | GET | `/api/v1/admin/collections/:param/progress` | ensureCollectionsRead | Collection reader · content:read | Read | — | collectionProgress | 3245 |
+| 192 | GET | `/api/v1/admin/achievements` | ensureContentRead | Editorial · content:read | Read | — | listAchievements | 3258 |
+| 193 | POST | `/api/v1/admin/achievements/backfill` | ensureContentWrite, ensureStepUp | Editorial · content:write · human step-up | Command | — | min, max, get, backfillAchievements | 3267 |
+| 194 | POST | `/api/v1/admin/achievements` | ensureContentWrite, ensureStepUp | Editorial · content:write · human step-up | Command | `{ scope:enum, key:string, name:string, description:string, criteria:record, reward?:record, visibility?:enum, artKey?:string, category?:string }` | default, max, min, unknown, optional, createAchievement | 3280 |
+| 195 | GET | `/api/v1/admin/gifts` | ensureEconomyRead | Economy reader · economy:read | Read | — | listAdminGiftCampaigns | 3304 |
+| 196 | POST | `/api/v1/admin/gifts/preview` | ensureEconomyWrite | Human economy editor · strong 15 min | Preview | `giftSchema` | previewAdminGift | 3313 |
+| 197 | POST | `/api/v1/admin/gifts` | ensureEconomyWrite, ensureStepUp | Human economy editor · strong 15 min | Command | `giftSchema` | sendAdminGift | 3329 |
+| 198 | POST | `/api/v1/admin/gifts/:param/retry` | ensureEconomyWrite, ensureStepUp | Human economy editor · strong 15 min | Command | — | processGiftCampaign | 3343 |
+| 199 | GET | `/api/v1/platform/overview` | requireSuperAdmin | Human Super Admin | Read | — | — | 3357 |
+| 200 | GET | `/api/v1/platform/accounts` | requireSuperAdmin | Human Super Admin | Read | — | — | 3409 |
+| 201 | GET | `/api/v1/platform/people` | requireSuperAdmin | Human Super Admin | Read | — | listPlatformPeople, get | 3427 |
+| 202 | GET | `/api/v1/platform/roles` | requireSuperAdmin | Human Super Admin | Read | — | listPlatformRoleAssignments | 3442 |
+| 203 | POST | `/api/v1/platform/roles` | requireSuperAdmin, ensureStepUp | Human Super Admin · human step-up | Command | `{ userId:idSchema, role:enum, scopes?:boolean, reason:string }` | optional, max, min, assignPlatformRole | 3451 |
+| 204 | POST | `/api/v1/platform/roles/:param/revoke` | requireSuperAdmin, ensureStepUp | Human Super Admin · human step-up | Command | `{ role:enum, reason:string }` | max, min, revokePlatformRole | 3475 |
+| 205 | PATCH | `/api/v1/platform/installations/:param` | requireSuperAdmin, ensureStepUp | Human Super Admin · human step-up | Command | `{ channelAllowlist?:string, gameEnabled?:boolean, websiteEnabled?:boolean, apiEnabled?:boolean, publicCatalogueEnabled?:boolean, adminGuiEnabled?:boolean, active?:boolean }` | optional, max, regex, push, stringify, replace, toLowerCase, run, bind, prepare, join | 3494 |
+| 206 | POST | `/api/v1/platform/bots/:param/status` | requireSuperAdmin, ensureStepUp | Human Super Admin · human step-up | Command | `{ status:enum }` | run, bind, prepare, stringify | 3569 |
+| 207 | GET | `/api/v1/platform/collections` | requireSuperAdmin | Human Super Admin | Read | — | filter, listCollections | 3611 |
 
 ## Direct Astro routes
 
@@ -339,7 +339,7 @@ Effects describe the requested operation. A command can change state. A read, pr
 | `foilbury_generation_adopt` | POST | `/api/v1/admin/generation/jobs/:param/adopt` | Editorial · content:write |
 | `foilbury_catalogue_publish` | POST | `/api/v1/admin/catalogue/publish` | Editorial · content:write + catalogue:publish · human step-up |
 | `foilbury_ops_status` | GET | `/api/v1/admin/status` | Operations · ops:read |
-| `foilbury_outbox_process` | POST | `/api/v1/admin/outbox/process` | Operations · ops:read |
+| `foilbury_outbox_process` | POST | `/api/v1/admin/outbox/process` | Operations · ops:read + ops:maintain · human step-up |
 
 ## Precedence check
 
@@ -351,4 +351,4 @@ All 398 browser, CLI and MCP paths resolve to a dispatcher or direct Astro route
 
 ## OpenAPI reconciliation
 
-All 71 documented operations resolve to a dispatcher or direct Astro route.
+All 72 documented operations resolve to a dispatcher or direct Astro route.

@@ -785,7 +785,7 @@ server.tool(
 );
 server.tool(
   "foilbury_outbox_process",
-  "Drain the local outbox. It never sends Discord or email; external topics are suppressed for a future adapter.",
+  "Process the local outbox with ops:read and ops:maintain for a current Bot operator. External delivery stays off.",
   {},
   guarded(() =>
     apiJson("/api/v1/admin/outbox/process", { method: "POST", token: token(), body: {} }),

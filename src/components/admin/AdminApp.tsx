@@ -2748,6 +2748,7 @@ function AdminAgents() {
     "recycle:write",
     "settings:write",
     "ops:read",
+    "ops:maintain",
   ];
 
   async function load() {

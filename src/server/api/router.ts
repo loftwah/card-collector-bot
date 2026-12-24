@@ -1241,6 +1241,8 @@ export async function routeApi(request: Request, ctx: Ctx, path: string): Promis
     method === "POST"
   ) {
     ensureOps(ctx);
+    requireScope(ctx, "ops:maintain");
+    ensureStepUp(ctx);
     return json(await expireTrades(ctx));
   }
   if (segments[0] === "gifts" && segments.length === 1 && method === "GET") {
@@ -2839,6 +2841,8 @@ export async function routeApi(request: Request, ctx: Ctx, path: string): Promis
     method === "POST"
   ) {
     ensureOps(ctx);
+    requireScope(ctx, "ops:maintain");
+    ensureStepUp(ctx);
     return json(await processOutbox(ctx));
   }
   if (
