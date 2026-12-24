@@ -853,6 +853,7 @@ export async function routeApi(request: Request, ctx: Ctx, path: string): Promis
             portrait: z.string().max(120),
             banner: z.string().max(120),
             frame: z.enum(PROFILE_FRAMES),
+            bannerFocus: z.number().int().min(0).max(100).optional(),
             avatarDecoration: z.enum(PROFILE_AVATAR_DECORATIONS),
             nameTreatment: z.enum(PROFILE_NAME_TREATMENTS),
             effect: z.enum(PROFILE_EFFECTS),

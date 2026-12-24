@@ -128,4 +128,29 @@ describe("collector board", () => {
       banner: { kind: "none" },
     });
   });
+  it("rejects concurrent appearance changes atomically while preserving banner framing", async () => {
+    await bootstrap();
+    const owner = await ctxFor("cabinet", "owner@foilbury.local");
+    const start = await getPreferences(owner);
+    const update = (profileBio: string) =>
+      updatePreferences(owner, {
+        profilePresentationVersion: start.profile_presentation_version,
+        profileBio,
+        profilePresentation: { ...start.profile_presentation, bannerFocus: 72 },
+      });
+    const saved = await Promise.allSettled([update("left"), update("right")]);
+    expect(saved.filter((r) => r.status === "rejected")).toMatchObject([
+      { reason: { code: "profile_presentation_stale" } },
+    ]);
+    expect(saved.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const latest = await getPreferences(owner);
+    expect(latest.profile_presentation.bannerFocus).toBe(72);
+    expect(latest.profile_presentation_version).toBe(2);
+    const rows = await runtime.DB.prepare(
+      "SELECT COUNT(*) AS total FROM fb_audit_events WHERE action='preferences.updated' AND object_id=?",
+    )
+      .bind(owner.user!.id)
+      .first<{ total: number }>();
+    expect(rows?.total).toBe(1);
+  });
 });

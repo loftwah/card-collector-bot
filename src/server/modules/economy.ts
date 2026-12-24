@@ -529,62 +529,80 @@ export async function updatePreferences(
   const profilePresentation = input.profilePresentation
     ? validateProfilePresentation(input.profilePresentation, await getProfilePresentationOptions(ctx))
     : current.profile_presentation;
-  const nextProfilePresentationVersion = input.profilePresentation
-    ? current.profile_presentation_version + 1
-    : current.profile_presentation_version;
-  await ctx.db.batch([
-    ctx.db
-      .prepare(
-        `INSERT INTO fb_player_preferences (tenant_id, user_id, hide_tags_json, hidden_collection_ids_json, reduced_motion, sound_enabled, sharing_enabled, profile_look, profile_bio, profile_presentation_json, profile_presentation_version, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(tenant_id, user_id) DO UPDATE SET
-           hide_tags_json = excluded.hide_tags_json,
-           hidden_collection_ids_json = excluded.hidden_collection_ids_json,
-           reduced_motion = excluded.reduced_motion,
-           sound_enabled = excluded.sound_enabled,
-           sharing_enabled = excluded.sharing_enabled,
-           profile_look = excluded.profile_look,
-           profile_bio = excluded.profile_bio,
-           profile_presentation_json = excluded.profile_presentation_json,
-           profile_presentation_version = excluded.profile_presentation_version,
-           updated_at = excluded.updated_at`,
+  const nextProfilePresentationVersion =
+    input.profilePresentation || input.profileBio !== undefined || input.profileLook !== undefined
+      ? current.profile_presentation_version + 1
+      : current.profile_presentation_version;
+  // Fence the read and the write. A stale writer hits the existing NOT NULL
+  // constraint so the whole D1 batch (including its audit event) rolls back.
+  try {
+    await ctx.db.batch([
+      ctx.db
+        .prepare(
+          `INSERT INTO fb_player_preferences (tenant_id, user_id, hide_tags_json, hidden_collection_ids_json, reduced_motion, sound_enabled, sharing_enabled, profile_look, profile_bio, profile_presentation_json, profile_presentation_version, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(tenant_id, user_id) DO UPDATE SET
+             hide_tags_json = ${input.hideTags === undefined ? "fb_player_preferences.hide_tags_json" : "excluded.hide_tags_json"},
+             hidden_collection_ids_json = ${hiddenCollectionIds === undefined ? "fb_player_preferences.hidden_collection_ids_json" : "excluded.hidden_collection_ids_json"},
+             reduced_motion = ${input.reducedMotion === undefined ? "fb_player_preferences.reduced_motion" : "excluded.reduced_motion"},
+             sound_enabled = ${input.soundEnabled === undefined ? "fb_player_preferences.sound_enabled" : "excluded.sound_enabled"},
+             sharing_enabled = ${input.sharingEnabled === undefined ? "fb_player_preferences.sharing_enabled" : "excluded.sharing_enabled"},
+             profile_look = excluded.profile_look,
+             profile_bio = excluded.profile_bio,
+             profile_presentation_json = excluded.profile_presentation_json,
+             profile_presentation_version = CASE WHEN fb_player_preferences.profile_presentation_version = ? THEN excluded.profile_presentation_version END,
+             updated_at = excluded.updated_at`,
+        )
+        .bind(
+          ctx.tenant.id,
+          user.id,
+          JSON.stringify(input.hideTags ?? current.hide_tags),
+          JSON.stringify(hiddenCollectionIds ?? current.hidden_collection_ids),
+          (input.reducedMotion ?? current.reduced_motion) ? 1 : 0,
+          (input.soundEnabled ?? current.sound_enabled) ? 1 : 0,
+          (input.sharingEnabled ?? current.sharing_enabled) ? 1 : 0,
+          profileLook,
+          profileBio,
+          JSON.stringify(profilePresentation),
+          nextProfilePresentationVersion,
+          nowIso(),
+          current.profile_presentation_version,
+        ),
+      auditStatement(ctx, "preferences.updated", "preferences", user.id, {
+        hide_tags: input.hideTags ?? current.hide_tags,
+        hidden_collection_ids: hiddenCollectionIds ?? current.hidden_collection_ids,
+        reduced_motion: input.reducedMotion ?? current.reduced_motion,
+        sound_enabled: input.soundEnabled ?? current.sound_enabled,
+        sharing_enabled: input.sharingEnabled ?? current.sharing_enabled,
+        profile_look: profileLook,
+        profile_bio_length: profileBio.length,
+        profile_presentation: {
+          version: nextProfilePresentationVersion,
+          portrait: profilePresentation.portrait,
+          banner: profilePresentation.banner,
+          frame: profilePresentation.frame,
+          avatar_decoration: profilePresentation.avatarDecoration,
+          name_treatment: profilePresentation.nameTreatment,
+          effect: profilePresentation.effect,
+          featured: Boolean(profilePresentation.featuredInstanceId),
+          favourites: profilePresentation.favouriteInstanceIds.length,
+          badges: profilePresentation.badgeIds.length,
+        },
+      }),
+    ]);
+  } catch (error) {
+    if (
+      !String(error).includes(
+        "NOT NULL constraint failed: fb_player_preferences.profile_presentation_version",
       )
-      .bind(
-        ctx.tenant.id,
-        user.id,
-        JSON.stringify(input.hideTags ?? current.hide_tags),
-        JSON.stringify(hiddenCollectionIds ?? current.hidden_collection_ids),
-        (input.reducedMotion ?? current.reduced_motion) ? 1 : 0,
-        (input.soundEnabled ?? current.sound_enabled) ? 1 : 0,
-        (input.sharingEnabled ?? current.sharing_enabled) ? 1 : 0,
-        profileLook,
-        profileBio,
-        JSON.stringify(profilePresentation),
-        nextProfilePresentationVersion,
-        nowIso(),
-      ),
-    auditStatement(ctx, "preferences.updated", "preferences", user.id, {
-      hide_tags: input.hideTags ?? current.hide_tags,
-      hidden_collection_ids: hiddenCollectionIds ?? current.hidden_collection_ids,
-      reduced_motion: input.reducedMotion ?? current.reduced_motion,
-      sound_enabled: input.soundEnabled ?? current.sound_enabled,
-      sharing_enabled: input.sharingEnabled ?? current.sharing_enabled,
-      profile_look: profileLook,
-      profile_bio_length: profileBio.length,
-      profile_presentation: {
-        version: nextProfilePresentationVersion,
-        portrait: profilePresentation.portrait,
-        banner: profilePresentation.banner,
-        frame: profilePresentation.frame,
-        avatar_decoration: profilePresentation.avatarDecoration,
-        name_treatment: profilePresentation.nameTreatment,
-        effect: profilePresentation.effect,
-        featured: Boolean(profilePresentation.featuredInstanceId),
-        favourites: profilePresentation.favouriteInstanceIds.length,
-        badges: profilePresentation.badgeIds.length,
-      },
-    }),
-  ]);
+    )
+      throw error;
+    throw new ApiError(
+      409,
+      "profile_presentation_stale",
+      "Your profile changed in another tab. Load the current version to compare your edits.",
+    );
+  }
   return getPreferences(ctx);
 }
 

@@ -1371,6 +1371,31 @@ describe("Discord HTTP interactions", () => {
     )
       .bind(JSON.stringify({ [CHANNEL_ID]: "members" }))
       .run();
+    const now = new Date().toISOString();
+    await runtime.DB.batch([
+      runtime.DB.prepare(
+        `INSERT INTO fb_achievement_definitions
+            (id,scope,key,version,name,description,criteria_json,reward_json,visibility,art_key,category,sort,status,created_by,created_at,updated_at)
+            VALUES ('ach_hidden','platform','hidden-profile',1,'Off the shelf','Private milestone','{}','{}','member','medal-first','milestone',0,'active','test',?,?)`,
+      ).bind(now, now),
+      runtime.DB.prepare(
+        `INSERT INTO fb_achievement_unlocks
+            (id,tenant_id,user_id,achievement_id,achievement_version,earned_at,reward_state,reward_amount,notification_state,created_at)
+            VALUES ('unlock_hidden',?,?,'ach_hidden',1,?,'none',0,'suppressed',?)`,
+      ).bind(player.tenant.id, identity!.user_id, now, now),
+    ]);
+    const { updatePreferences, getPreferences } = await import("../../src/server/modules/economy");
+    const collector = { ...player, user: { ...player.user!, id: identity!.user_id } };
+    const current = await getPreferences(collector);
+    await updatePreferences(collector, {
+      profilePresentationVersion: current.profile_presentation_version,
+      profilePresentation: {
+        ...current.profile_presentation,
+        featuredInstanceId: instance,
+        sections: ["favourites"],
+        badgeIds: ["ach_hidden"],
+      },
+    });
     const shared = await send(
       interaction(
         { custom_id: `foilbury:tourshare:profile:${player.user!.id}`, component_type: 2 },
@@ -1389,6 +1414,7 @@ describe("Discord HTTP interactions", () => {
     expect(embed?.image?.url).toBe("attachment://foilbury-share.webp");
     const serialised = JSON.stringify(embed);
     expect(serialised).not.toContain("FB-TEST-PROFILE");
+    expect(serialised).not.toContain("Off the shelf");
     expect(serialised).not.toContain(player.user!.email);
   });
 

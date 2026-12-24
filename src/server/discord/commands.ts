@@ -3068,21 +3068,25 @@ async function tourShare(
         }
       }
       render = featured ? await profileRenderFor(ctx, featured.id) : null;
-      const scopedBadgeNames = new Set(
+      const scopedBadgeIds = new Set(
         (await listAchievements(ctx, ctx.user!.id))
           .filter(
             (achievement) =>
               achievement.state === "earned" &&
+              achievement.visibility !== "private" &&
               (!achievement.criteria?.collection_id ||
                 (typeof achievement.criteria.collection_id === "string" &&
                   scope.collectionIds.includes(achievement.criteria.collection_id))),
           )
-          .map((achievement) => achievement.name),
+          .map((achievement) => achievement.id),
       );
-      const badgeNames = presentation.badges
-        .map((badge) => badge.name)
-        .filter((name) => scopedBadgeNames.has(name))
-        .slice(0, 6);
+      const badgeNames =
+        presentation.selection.sections && !presentation.selection.sections.includes("badges")
+          ? []
+          : presentation.badges
+              .filter((badge) => scopedBadgeIds.has(badge.id))
+              .map((badge) => badge.name)
+              .slice(0, 6);
       const fields: Array<{ name: string; value: string; inline?: boolean }> = [
         { name: "Look", value: starterLookLabel(prefs.profile_look), inline: true },
       ];

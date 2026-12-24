@@ -13,6 +13,7 @@ export type ProfileEffect = (typeof PROFILE_EFFECTS)[number];
 export interface ProfilePresentationSelection {
   portrait: string;
   banner: string;
+  bannerFocus?: number;
   frame: ProfileFrame;
   avatarDecoration: ProfileAvatarDecoration;
   nameTreatment: ProfileNameTreatment;

@@ -1,6 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import CollectorSheet from "./CollectorSheet";
+import AchievementBadgeArt from "./AchievementBadgeArt";
+import ShareLinkButton from "./ShareLinkButton";
+import { profileSharePresentation } from "../../lib/profile-snapshot";
+import { useMemo, useState, useRef, useEffect } from "react";
 import { ArrowDown, ArrowUp, Check, Loader2, RotateCcw, Save, X } from "lucide-react";
 import { ApiClientError, api, describeError } from "@/lib/client";
 import { cn } from "@/lib/utils";
@@ -70,6 +75,17 @@ function move<T>(items: T[], index: number, direction: -1 | 1): T[] {
   return next;
 }
 
+const presets: Record<
+  string,
+  Pick<ProfilePresentationSelection, "frame" | "effect" | "avatarDecoration" | "nameTreatment">
+> = {
+  quiet: { frame: "none", effect: "none", avatarDecoration: "none", nameTreatment: "plain" },
+  binder: { frame: "hairline", effect: "edge", avatarDecoration: "stamp", nameTreatment: "boxed" },
+  signal: { frame: "signal", effect: "none", avatarDecoration: "corner", nameTreatment: "wide" },
+  night: { frame: "double", effect: "sheen", avatarDecoration: "ring", nameTreatment: "plain" },
+};
+type Audience = "personal" | "member" | "discord";
+type PreviewSize = "full" | "compact" | "mobile";
 function ProfilePreview({
   displayName,
   avatar,
@@ -78,6 +94,7 @@ function ProfilePreview({
   bio,
   options,
   mode,
+  audience = "personal",
 }: {
   displayName: string;
   avatar: AccountAvatarView;
@@ -85,133 +102,107 @@ function ProfilePreview({
   look: string;
   bio: string;
   options: ProfilePresentationOptions;
-  mode: "compact" | "full";
+  mode: PreviewSize;
+  audience?: Audience;
 }) {
   const portrait = collectionFor(options, draft.portrait);
   const banner = collectionFor(options, draft.banner);
-  const uploadedBanner = options.memberBanner?.src ?? null;
-  const featured = options.copies.find((copy) => copy.id === draft.featuredInstanceId) ?? null;
-  const favourites = (
-    draft.sections?.includes("favourites")
-      ? selectedCopies(options, draft.favouriteInstanceIds)
-      : []
-  ).filter((copy) => copy.id !== featured?.id);
-  const badges = draft.sections?.includes("badges") ? selectedBadges(options, draft.badgeIds) : [];
-  const bannerUrl = draft.banner === "upload" ? uploadedBanner : (banner?.bannerUrl ?? null);
-
+  const bannerUrl =
+    draft.banner === "upload" ? (options.memberBanner?.src ?? null) : (banner?.bannerUrl ?? null);
+  const pin = options.copies.find((item) => item.id === draft.featuredInstanceId) ?? null;
+  const board = profileSharePresentation({
+    version: 1,
+    selection: draft,
+    avatar,
+    featured: pin,
+    fallbackNotes: [],
+    portrait: {
+      key: draft.portrait,
+      kind: portrait ? "collection" : "mascot",
+      label: portrait?.name ?? "Foilbury Keeper",
+      imageUrl: portrait?.logoUrl ?? null,
+    },
+    banner: {
+      key: draft.banner,
+      kind: draft.banner === "upload" ? "upload" : banner ? "collection" : "none",
+      label: banner?.name ?? "Banner",
+      imageUrl: bannerUrl,
+      assetId: null,
+    },
+    badges: selectedBadges(options, draft.badgeIds).filter(
+      (item) => audience === "personal" || !item.private,
+    ),
+    favourites: selectedCopies(options, draft.favouriteInstanceIds),
+    collections: (draft.collectionIds ?? []).flatMap((id) =>
+      options.collections.filter((c) => c.id === id),
+    ),
+    wishes: (draft.wishIds ?? []).flatMap((id) =>
+      (options.wishes ?? []).filter((w) => w.id === id),
+    ),
+  });
+  if (audience === "discord")
+    return (
+      <section className="discord-collector-preview">
+        <h3>{displayName}</h3>
+        <p>
+          {
+            (
+              {
+                quiet: "Quiet archive",
+                night: "Night shelf",
+                signal: "Signal room",
+                binder: "Binder desk",
+              } as Record<string, string>
+            )[look]
+          }
+        </p>
+        {pin && (
+          <>
+            <h4>Featured copy</h4>
+            {pin.renderUrl && <img src={pin.renderUrl} alt="" width={160} />}
+            <p>
+              {pin.cardName} · {[...new Set([pin.variantName, pin.finish])].join(" · ")}
+            </p>
+          </>
+        )}
+        {board.badges.length > 0 && (
+          <>
+            <h4>Selected badges</h4>
+            <p>{board.badges.map((b) => b.name).join(" · ")}</p>
+          </>
+        )}
+        {bio && (
+          <>
+            <h4>Collector note</h4>
+            <p>{bio.trim()}</p>
+          </>
+        )}
+      </section>
+    );
   return (
     <div
-      className={cn("profile-preview", mode === "compact" && "profile-preview--compact")}
-      data-profile-look={look}
-      data-profile-frame={draft.frame}
-      data-avatar-decoration={draft.avatarDecoration}
-      data-name-treatment={draft.nameTreatment}
-      data-profile-effect={draft.effect}
-      aria-label="Live profile preview"
+      className="exhibit"
+      data-look={look}
+      data-frame={board.frame}
+      data-effect={board.effect}
+      data-decor={board.avatar_decoration}
+      data-name={board.name_treatment}
+      data-compact={mode === "compact"}
+      style={{
+        maxWidth: mode === "mobile" ? "390px" : undefined,
+        marginInline: "auto",
+        width: "100%",
+      }}
     >
-      <div className="profile-preview__hero">
-        {bannerUrl ? (
-          <img className="profile-preview__banner" src={bannerUrl} alt="" aria-hidden="true" />
-        ) : null}
-        <div className="profile-preview__identity">
-          <span className="profile-avatar profile-avatar--image" aria-hidden="true">
-            <img
-              src={avatar.src}
-              srcSet={avatar.srcSet ?? undefined}
-              sizes="48px"
-              alt=""
-              width="48"
-              height="48"
-              data-avatar-img
-              data-fallback-src="/avatars/default/keeper-256.png"
-            />
-          </span>
-          <div className="min-w-0">
-            <p className="profile-preview__name">{displayName}</p>
-            <p className="profile-preview__meta">
-              {look} · {featured ? "featured copy" : "no featured copy"}
-            </p>
-            <p className="profile-affinity">
-              <img
-                src={portrait?.logoUrl ?? "/avatars/default/keeper-256.png"}
-                alt=""
-                width="18"
-                height="18"
-              />
-              <span>{portrait?.name ?? "Foilbury Keeper"}</span>
-            </p>
-          </div>
-        </div>
-        {bio ? <p className="profile-preview__bio">{bio}</p> : null}
-      </div>
-
-      <div className="profile-preview__feature">
-        {featured ? (
-          <>
-            <div className="profile-preview__card">
-              {featured.renderUrl ? (
-                <img
-                  src={featured.renderUrl}
-                  alt={`${featured.cardName} preview`}
-                  width="300"
-                  height="420"
-                />
-              ) : (
-                <span className="card-face-fallback">{featured.cardName.charAt(0)}</span>
-              )}
-            </div>
-            <div className="profile-preview__copy">
-              <p className="profile-preview__card-name">{featured.cardName}</p>
-              <p className="profile-preview__card-meta">
-                {featured.finish && featured.finish !== featured.variantName
-                  ? `${featured.variantName} · ${featured.finish}`
-                  : featured.variantName}
-              </p>
-              <p className="profile-preview__serial">{featured.serial}</p>
-              <span className="badge badge-signal">Exact owned copy</span>
-            </div>
-          </>
-        ) : (
-          <p className="profile-preview__empty">Choose an owned copy to feature here.</p>
-        )}
-      </div>
-
-      {mode === "full" ? (
-        <>
-          <div className="profile-preview__shelf" aria-label="Favourite shelf">
-            {favourites.length ? (
-              favourites.slice(0, 4).map((copy) => (
-                <div className="profile-preview__shelf-card" key={copy.id}>
-                  {(copy.thumbnailUrl ?? copy.renderUrl) ? (
-                    <img
-                      src={copy.thumbnailUrl ?? copy.renderUrl ?? ""}
-                      alt=""
-                      width="120"
-                      height="168"
-                      loading="lazy"
-                    />
-                  ) : (
-                    <span className="card-face-fallback">{copy.cardName.charAt(0)}</span>
-                  )}
-                  <p>{copy.cardName}</p>
-                  <span>{copy.finish}</span>
-                </div>
-              ))
-            ) : (
-              <p className="profile-preview__empty">Favourite cards appear on your shelf.</p>
-            )}
-          </div>
-          {badges.length ? (
-            <div className="profile-preview__badges" aria-label="Selected badges">
-              {badges.map((badge) => (
-                <span className="badge" key={badge.id}>
-                  {badge.name}
-                </span>
-              ))}
-            </div>
-          ) : null}
-        </>
-      ) : null}
+      <CollectorSheet
+        preview
+        board={board}
+        avatar={avatar.src}
+        name={displayName}
+        bio={bio.trim()}
+        look={look}
+        banner={bannerUrl}
+      />
     </div>
   );
 }
@@ -263,7 +254,50 @@ export default function ProfileCustomiser({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [stale, setStale] = useState(false);
-  const [previewMode, setPreviewMode] = useState<"compact" | "full">("full");
+  const [chosenSize, setPreviewMode] = useState<PreviewSize | null>(null);
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    setNarrow(window.matchMedia("(max-width: 600px)").matches);
+  }, []);
+  const previewMode = chosenSize ?? (narrow ? "compact" : "full");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [proofMode, setProofMode] = useState<PreviewSize>("full");
+  const [composing, setComposing] = useState(false);
+  async function printDesign() {
+    const print = document.querySelector("#collector-print");
+    if (!print) return;
+    await Promise.allSettled(Array.from(print.querySelectorAll("img"), (image) => image.decode()));
+    if (document.querySelector("#collector-print") === print && dialog.current?.open)
+      window.print();
+  }
+  const [audience, setAudience] = useState<Audience>("personal");
+  const [tryBadge, setTryBadge] = useState("");
+  const lockedBadge = options.locked?.find((item) => item.id === tryBadge);
+  function openPreview(view: Audience) {
+    setProofMode(chosenSize ?? "full");
+    setComposing(true);
+    setAudience(view);
+    dialog.current?.showModal();
+    if (dialog.current) dialog.current.scrollTop = 0;
+  }
+  const previewProps = { displayName, avatar, draft, look, bio, options, mode: previewMode };
+  const sizes = (active: PreviewSize, choose: (size: PreviewSize) => void) => (
+    <div className="profile-option-row" role="group" aria-label="Preview size">
+      {(["full", "compact", "mobile"] as const).map((size) => (
+        <button
+          key={size}
+          type="button"
+          className="profile-option"
+          data-selected={active === size}
+          aria-pressed={active === size}
+          onClick={() => choose(size)}
+        >
+          {active === size && <Check size={14} aria-hidden="true" />}
+          {size[0]!.toUpperCase() + size.slice(1)}
+        </button>
+      ))}
+    </div>
+  );
 
   const sections = draft.sections ?? [...PROFILE_SECTIONS];
   const titles = {
@@ -298,11 +332,15 @@ export default function ProfileCustomiser({
   }
 
   function reset() {
+    setTryBadge("");
     setLook(saved.look);
     setBio(saved.bio);
     setDraft(saved.selection);
     setError("");
-    setStale(false);
+    if (stale) {
+      window.location.reload();
+      return;
+    }
     setNotice("Changes discarded. Your last saved composition is shown.");
   }
 
@@ -323,6 +361,9 @@ export default function ProfileCustomiser({
       );
     } catch (cause) {
       setError(describeError(cause));
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLElement>("#customise [role=alert]")?.focus(),
+      );
     } finally {
       setBusy(false);
     }
@@ -359,18 +400,11 @@ export default function ProfileCustomiser({
     } catch (cause) {
       if (cause instanceof ApiClientError && cause.code === "profile_presentation_stale") {
         setStale(true);
-        const details = cause.details as
-          | { current_version?: number; current_presentation?: ProfilePresentationSelection }
-          | undefined;
-        if (details?.current_presentation) {
-          setSaved((current) => ({
-            ...current,
-            selection: details.current_presentation!,
-            version: details.current_version ?? current.version,
-          }));
-        }
       }
       setError(describeError(cause));
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLElement>("#customise [role=alert]")?.focus(),
+      );
     } finally {
       setBusy(false);
     }
@@ -386,12 +420,11 @@ export default function ProfileCustomiser({
             save.
           </p>
         </div>
-        <span className="badge">Saved to this Bot</span>
       </div>
 
-      {error ? (
-        <div className="error-box" role="alert">
-          <p>{error}</p>
+      {error || stale ? (
+        <div className="error-box" role="alert" tabIndex={-1}>
+          <p>{error || "Your profile changed elsewhere. Your edits are still here."}</p>
           {stale ? (
             <div className="mt-3 flex flex-wrap gap-2">
               <Button
@@ -415,7 +448,19 @@ export default function ProfileCustomiser({
       ) : null}
 
       <div className="profile-customiser__layout">
-        <div className="profile-customiser__controls">
+        <div className="profile-customiser__controls" id="profile-choices">
+          <div className="preview-shortcut">
+            <button
+              className="btn btn-secondary narrow-preview"
+              type="button"
+              onClick={() => openPreview("personal")}
+            >
+              Preview changes
+            </button>
+            <a className="underline" href="#profile-save">
+              Save or cancel
+            </a>
+          </div>
           <fieldset className="profile-customiser__group">
             <legend>Starter look</legend>
             <div className="profile-look-picker">
@@ -436,18 +481,50 @@ export default function ProfileCustomiser({
                     checked={look === option.key}
                     onChange={() => {
                       setLook(option.key);
+                      setDraft((current) => ({ ...current, ...presets[option.key] }));
                       setNotice("");
                       setError("");
                     }}
                   />
+                  <img
+                    className="look-example"
+                    src={
+                      options.copies.find((c) => c.id === draft.featuredInstanceId)?.renderUrl ??
+                      avatar.src
+                    }
+                    alt=""
+                  />
                   <span className="profile-look__name">{option.name}</span>
                   <span className="profile-look__note">{option.note}</span>
-                  {look === option.key ? <Check size={14} aria-hidden="true" /> : null}
+                  {look === option.key ? (
+                    <span className="flex items-center gap-1 text-sm">
+                      <Check size={14} aria-hidden="true" />
+                      Selected
+                    </span>
+                  ) : null}
                 </label>
               ))}
             </div>
           </fieldset>
 
+          <fieldset className="profile-customiser__group">
+            <legend>Surface only</legend>
+            <div className="profile-option-row">
+              {looks.map((option) => (
+                <button
+                  key={option.key}
+                  className="profile-option"
+                  type="button"
+                  aria-pressed={look === option.key}
+                  data-selected={look === option.key}
+                  onClick={() => setLook(option.key)}
+                >
+                  {look === option.key && <Check size={14} aria-hidden="true" />}
+                  {option.name}
+                </button>
+              ))}
+            </div>
+          </fieldset>
           <fieldset className="profile-customiser__group">
             <legend>Collector portrait</legend>
             <label className="field">
@@ -491,9 +568,34 @@ export default function ProfileCustomiser({
               </select>
             </label>
             <p className="profile-customiser__hint">
-              Uploaded banners are private member assets until you explicitly share a profile
-              snapshot.
+              Your banner stays private until you make a member link.
             </p>
+            {draft.banner !== "none" && (
+              <>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={draft.bannerFocus != null}
+                    onChange={(event) =>
+                      update("bannerFocus", event.target.checked ? 50 : undefined)
+                    }
+                  />{" "}
+                  Crop to the frame
+                </label>
+                {draft.bannerFocus != null && (
+                  <label className="field">
+                    Vertical focus · {draft.bannerFocus}%
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={draft.bannerFocus}
+                      onChange={(event) => update("bannerFocus", event.target.valueAsNumber)}
+                    />
+                  </label>
+                )}
+              </>
+            )}
             <a className="btn btn-ghost btn-sm" href="/account/avatar#banner">
               {options.memberBanner ? "Replace banner" : "Upload a banner"}
             </a>
@@ -749,7 +851,6 @@ export default function ProfileCustomiser({
                               .map((item) => item.id),
                           )
                         }
-                        disabled={currentFavourites.length <= 1}
                       >
                         <X size={14} aria-hidden="true" />
                       </button>
@@ -837,7 +938,6 @@ export default function ProfileCustomiser({
                               .map((item) => item.id),
                           )
                         }
-                        disabled={currentBadges.length <= 1}
                       >
                         <X size={14} aria-hidden="true" />
                       </button>
@@ -874,6 +974,41 @@ export default function ProfileCustomiser({
             ) : null}
           </fieldset>
 
+          {options.locked?.length ? (
+            <fieldset className="profile-customiser__group">
+              <legend>Locked badges · preview only</legend>
+              <label className="field">
+                Try a badge
+                <select value={tryBadge} onChange={(event) => setTryBadge(event.target.value)}>
+                  <option value="">Choose a locked badge</option>
+                  {options.locked.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {lockedBadge && (
+                <div className="try-badge">
+                  <AchievementBadgeArt
+                    artKey={lockedBadge.artKey}
+                    category={lockedBadge.category}
+                    emblemUrl={lockedBadge.collectionLogoUrl}
+                    name={lockedBadge.name}
+                  />
+                  <strong>{lockedBadge.name}</strong>
+                  <p>{lockedBadge.description}</p>
+                  <p>
+                    {lockedBadge.progress} of {lockedBadge.target} · Locked. This preview stays out
+                    of your saved profile.
+                  </p>
+                  <a href="/play/achievements" target="_blank" rel="noopener">
+                    View progress in a new tab
+                  </a>
+                </div>
+              )}
+            </fieldset>
+          ) : null}
           <label className="field profile-customiser__note">
             <span>Collector note</span>
             <textarea
@@ -893,52 +1028,119 @@ export default function ProfileCustomiser({
         <aside className="profile-customiser__preview" aria-label="Profile preview">
           <div className="profile-customiser__preview-head">
             <h3>Live preview</h3>
-            <div className="profile-option-row" role="group" aria-label="Preview size">
-              <button
-                type="button"
-                className="profile-option"
-                data-selected={previewMode === "compact"}
-                aria-pressed={previewMode === "compact"}
-                onClick={() => setPreviewMode("compact")}
-              >
-                Compact
-              </button>
-              <button
-                type="button"
-                className="profile-option"
-                data-selected={previewMode === "full"}
-                aria-pressed={previewMode === "full"}
-                onClick={() => setPreviewMode("full")}
-              >
-                Full
-              </button>
-            </div>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => openPreview("personal")}
+            >
+              Open preview
+            </button>
           </div>
-          <ProfilePreview
-            displayName={displayName}
-            avatar={avatar}
-            draft={draft}
-            look={look}
-            bio={bio}
-            options={options}
-            mode={previewMode}
-          />
-          <p className="profile-customiser__hint">
-            Section order · {sections.map((k) => titles[k]).join(" → ") || "None"}. Empty sections
-            stay hidden.
-          </p>
+          {sizes(previewMode, setPreviewMode)}
+          <div className="draft-scroll" tabIndex={0} role="region" aria-label="Your current design">
+            <ProfilePreview {...previewProps} />
+          </div>
+          <button className="btn btn-secondary" type="button" onClick={() => openPreview("member")}>
+            Share or export
+          </button>
+          <a className="narrow-preview underline" href="#profile-choices">
+            Edit choices
+          </a>
         </aside>
       </div>
-
-      <div className="profile-customiser__footer">
+      <dialog
+        className="profile-proof"
+        ref={dialog}
+        aria-labelledby="proof-heading"
+        onClose={() => {
+          setComposing(false);
+          setAudience("personal");
+        }}
+      >
+        <div className="proof-tools">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 id="proof-heading">Share or export</h3>
+            <button
+              className="btn btn-secondary"
+              type="button"
+              onClick={() => dialog.current?.close()}
+            >
+              Back to editing
+            </button>
+          </div>
+          <label>
+            Destination{" "}
+            <select
+              value={audience}
+              onChange={(event) => setAudience(event.target.value as Audience)}
+            >
+              <option value="personal">Private print or PDF</option>
+              <option value="member">Foilbury members</option>
+              <option value="discord">Discord · private preview</option>
+            </select>
+          </label>
+          {audience !== "discord" && sizes(proofMode, setProofMode)}
+          {audience === "personal" ? (
+            <>
+              <p>
+                Print only your chosen design. Keep this copy private. It can include restricted
+                artwork.
+              </p>
+              <button className="btn btn-secondary" type="button" onClick={printDesign}>
+                Print or save PDF
+              </button>
+            </>
+          ) : audience === "member" ? (
+            <>
+              <p>
+                Your snapshot includes your avatar, name and note. Private badges stay out. Members
+                see only the collections and artwork they can open.
+              </p>
+              {dirty || stale ? (
+                <p>Save your changes before making a link.</p>
+              ) : (
+                <ShareLinkButton label="Create member link" kind="profile" />
+              )}
+            </>
+          ) : (
+            <p>
+              Only you can see this draft. Discord checks the channel and collection permissions
+              when you share there. Public channels get counts only. Nothing is sent here.
+            </p>
+          )}
+        </div>
+        <div className="proof-sheet" key={audience}>
+          {composing && <ProfilePreview {...previewProps} mode={proofMode} audience={audience} />}
+        </div>
+      </dialog>
+      {composing &&
+        audience === "personal" &&
+        createPortal(
+          <div id="collector-print" aria-hidden="true">
+            <ProfilePreview {...previewProps} mode={proofMode} />
+          </div>,
+          document.body,
+        )}
+      <div className="profile-customiser__footer" id="profile-save">
         <p className="profile-customiser__state" role="status">
           {dirty ? "Unsaved changes" : "All changes saved"}
         </p>
         <div className="profile-customiser__actions">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              reset();
+              location.hash = "collector";
+            }}
+            disabled={busy}
+          >
+            Cancel
+          </Button>
           <Button type="button" variant="secondary" onClick={reset} disabled={busy || !dirty}>
             <RotateCcw size={15} aria-hidden="true" /> Discard changes
           </Button>
-          <Button type="button" onClick={save} disabled={busy || !dirty}>
+          <Button type="button" onClick={save} disabled={busy || !dirty || stale}>
             {busy ? (
               <Loader2 className="animate-spin" size={15} aria-hidden="true" />
             ) : (

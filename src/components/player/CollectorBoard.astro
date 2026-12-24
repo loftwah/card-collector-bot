@@ -1,7 +1,7 @@
 ---
-import AchievementBadge from "./AchievementBadge.astro";
+import CollectorSheet from "./CollectorSheet";
 import type { ProfileSharePresentation } from "../../server/modules/profile-presentation";
-import { PROFILE_SECTIONS } from "../../lib/profile-presentation";
+
 interface Props {
   board: ProfileSharePresentation;
   avatar: string;
@@ -15,39 +15,7 @@ interface Props {
   serial?: string;
   copyId?: string;
 }
-const {
-  board,
-  avatar,
-  name,
-  bio,
-  look,
-  banner,
-  owner = false,
-  hasCopies,
-  chosen,
-  serial,
-  copyId,
-} = Astro.props;
-const card = board.featured;
-const sections = board.sections ?? PROFILE_SECTIONS;
-const favourites = board.favourites.filter(
-  (c) => !card || c.card_id !== card.card_id || c.render_url !== card.render_url,
-);
-
-const names = {
-  favourites: board.selectedFavourites ? "Pinned favourites" : "Recent favourites",
-  badges: board.selectedBadges ? "Chosen badges" : "Earned badges",
-  collections: "Collections",
-  wishes: "On the wishlist",
-};
-const items = {
-  favourites,
-  collections: board.collections ?? [],
-  badges: board.badges,
-  wishes: board.wishes ?? [],
-};
-const Print = owner && copyId ? "a" : "div";
-const Title = owner ? "h1" : "h2";
+const { board, look } = Astro.props;
 ---
 
 <article
@@ -64,137 +32,12 @@ const Title = owner ? "h1" : "h2";
     </label>
     <slot />
   </div>
-  <div class="exhibit-sheet">
-    {banner && <img src={banner} alt="" class="exhibit-banner" />}
-    <div class="exhibit-intro">
-      <div class="exhibit-person">
-        <div class="exhibit-id">
-          <img
-            class="exhibit-avatar"
-            width="80"
-            height="80"
-            src={avatar}
-            alt=""
-            data-avatar-img
-            data-fallback-src="/avatars/default/keeper-256.png"
-          />
-          <Title>{name}</Title>
-        </div>
-        {board.portrait?.kind === "collection" && board.portrait.image_url && (
-          <p class="emblem">
-            <img src={board.portrait.image_url} alt="" />
-            {board.portrait.label}
-          </p>
-        )}
-        {bio && <blockquote>{bio}</blockquote>}
-        {!card && owner && (
-          <div>
-            <h2>Which card would you show first?</h2>
-            <a class="btn btn-secondary" href={hasCopies ? "#customise" : "/play/collection"}>
-              {hasCopies ? "Choose a featured print" : "Choose a favourite"}
-            </a>
-          </div>
-        )}
-        {card && (
-          <div class="exhibit-title">
-            {card.collection_name && (
-              <p class="emblem">
-                {card.collection_logo_url && <img src={card.collection_logo_url} alt="" />}
-                {card.collection_name}
-              </p>
-            )}
-            <h2>{card.card_name}</h2>
-            <p>{[...new Set([card.variant_name, card.finish])].filter(Boolean).join(" · ")}</p>
-            {owner && copyId && (
-              <a href={`/play/card/${copyId}`}>
-                {chosen ? "Inspect pinned copy" : "Inspect suggested copy"} <span>{serial}</span> →
-              </a>
-            )}
-          </div>
-        )}
-        {!owner && (
-          <p class="captured">Saved at the time of sharing. The collection may have changed.</p>
-        )}
-      </div>
-      {card && (
-        <Print
-          class="exhibit-art"
-          href={owner && copyId ? `/play/card/${copyId}` : undefined}
-          aria-label={
-            owner && copyId ? `Inspect ${card.card_name}, ${card.finish}, ${serial}` : undefined
-          }
-        >
-          {card.render_url ? (
-            <img
-              width="750"
-              height="1050"
-              src={card.render_url}
-              alt={`${card.card_name}, ${card.finish}`}
-            />
-          ) : (
-            <p>Print image unavailable</p>
-          )}
-        </Print>
-      )}
-    </div>
-    {sections.map(
-      (key) =>
-        items[key]?.length > 0 && (
-          <section class="exhibit-section" data-shelf={key}>
-            <h2>{names[key]}</h2>
-            <div class="exhibit-row">
-              {key === "favourites" &&
-                favourites.map((c) => (
-                  <figure>
-                    {c.render_url && <img class="print" src={c.render_url} alt="" loading="lazy" />}
-                    <figcaption>
-                      {c.card_name}
-                      <small>{c.finish}</small>
-                    </figcaption>
-                  </figure>
-                ))}
-              {key === "wishes" &&
-                items.wishes.map((c) => (
-                  <figure>
-                    {c.image && <img class="print" src={c.image} alt="" loading="lazy" />}
-                    <figcaption>
-                      {c.name}
-                      <small>{c.finish ?? "Any finish"}</small>
-                    </figcaption>
-                  </figure>
-                ))}
-              {key === "collections" &&
-                items.collections.map((c) => (
-                  <figure>
-                    {(c.logoUrl || c.bannerUrl) && (
-                      <img class="mark" src={c.logoUrl ?? c.bannerUrl!} alt="" />
-                    )}
-                    <figcaption>{c.name}</figcaption>
-                  </figure>
-                ))}
-              {key === "badges" &&
-                board.badges.map((b) => (
-                  <figure>
-                    <AchievementBadge
-                      name={b.name}
-                      artKey={b.art_key}
-                      earned
-                      size={72}
-                      emblemUrl={b.collection_logo_url}
-                    />
-                    <figcaption>{b.name}</figcaption>
-                  </figure>
-                ))}
-            </div>
-          </section>
-        ),
-    )}
-  </div>
+  <CollectorSheet {...Astro.props} />
 </article>
 <script>
   function handleMissingArtwork() {
     for (const image of document.querySelectorAll<HTMLImageElement>(
-      ".exhibit-sheet img:not(.exhibit-avatar)",
+      "article.exhibit .exhibit-sheet img:not(.exhibit-avatar)",
     )) {
       const failed = () => {
         if (image.parentElement?.classList.contains("exhibit-art"))
@@ -208,7 +51,7 @@ const Title = owner ? "h1" : "h2";
   handleMissingArtwork();
   document.addEventListener("astro:page-load", handleMissingArtwork);
 </script>
-<style>
+<style is:global>
   .exhibit img[hidden] {
     display: none;
   }
@@ -217,43 +60,43 @@ const Title = owner ? "h1" : "h2";
     max-width: 100%;
   }
   @container (min-width:38.01rem) {
-    [data-look="night"] .exhibit-art {
+    .exhibit[data-look="night"] .exhibit-art {
       grid-row: 1;
       grid-column: 1;
     }
-    [data-look="binder"] .exhibit-person {
+    .exhibit[data-look="binder"] .exhibit-person {
       border-left: 3px double currentColor;
       padding-left: var(--pad);
     }
   }
-  .exhibit:has(input:checked) .exhibit-art img {
+  .exhibit:is(:has(input:checked), [data-compact="true"]) .exhibit-art img {
     width: min(9rem, 45cqw);
   }
-  .exhibit:has(input:checked) .exhibit-id :is(h1, h2) {
+  .exhibit:is(:has(input:checked), [data-compact="true"]) .exhibit-id :is(h1, h2) {
     font-size: 1.4rem;
   }
-  .exhibit:has(input:checked) .exhibit-title h2 {
+  .exhibit:is(:has(input:checked), [data-compact="true"]) .exhibit-title h2 {
     font-size: 1.25rem;
   }
-  .exhibit:has(input:checked) .exhibit-title {
+  .exhibit:is(:has(input:checked), [data-compact="true"]) .exhibit-title {
     text-align: center;
   }
-  .exhibit:has(input:checked) .exhibit-title .emblem {
+  .exhibit:is(:has(input:checked), [data-compact="true"]) .exhibit-title .emblem {
     justify-content: center;
   }
-  .exhibit:has(input:checked) .exhibit-row {
+  .exhibit:is(:has(input:checked), [data-compact="true"]) .exhibit-row {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr));
   }
-  .exhibit:has(input:checked) .exhibit-row img {
+  .exhibit:is(:has(input:checked), [data-compact="true"]) .exhibit-row img {
     max-width: 6rem;
   }
-  .exhibit:has(input:checked) .exhibit-section {
+  .exhibit:is(:has(input:checked), [data-compact="true"]) .exhibit-section {
     padding: 0.9rem 0;
   }
-  .exhibit:has(input:checked) .exhibit-section h2 {
+  .exhibit:is(:has(input:checked), [data-compact="true"]) .exhibit-section h2 {
     font-size: 1.12rem;
   }
-  .exhibit:has(input:checked) blockquote {
+  .exhibit:is(:has(input:checked), [data-compact="true"]) blockquote {
     display: none;
   }
 
@@ -291,33 +134,33 @@ const Title = owner ? "h1" : "h2";
     --divider: color-mix(in srgb, currentColor 22%, transparent);
     container-type: inline-size;
   }
-  [data-look="night"] .exhibit-sheet {
+  .exhibit[data-look="night"] .exhibit-sheet {
     background: #171929;
     color: #fafaff;
   }
-  [data-look="binder"] .exhibit-sheet {
+  .exhibit[data-look="binder"] .exhibit-sheet {
     background: #f0f3f9;
     color: #172344;
     background-image: radial-gradient(#c2cde5 0.8px, transparent 0.8px);
     background-size: 14px 14px;
   }
-  [data-look="signal"] .exhibit-sheet {
+  .exhibit[data-look="signal"] .exhibit-sheet {
     background: #dedffe;
     color: #17183c;
   }
-  [data-frame="double"] .exhibit-sheet {
+  .exhibit[data-frame="double"] .exhibit-sheet {
     border: 5px double currentColor;
   }
-  [data-frame="hairline"] .exhibit-sheet {
+  .exhibit[data-frame="hairline"] .exhibit-sheet {
     border: 1px solid currentColor;
   }
-  [data-frame="signal"] .exhibit-sheet {
+  .exhibit[data-frame="signal"] .exhibit-sheet {
     border: 3px solid #717edf;
   }
-  [data-effect="edge"] .exhibit-sheet {
+  .exhibit[data-effect="edge"] .exhibit-sheet {
     box-shadow: inset 0 0 0 2px #737beb;
   }
-  [data-effect="sheen"] .exhibit-sheet::before {
+  .exhibit[data-effect="sheen"] .exhibit-sheet::before {
     content: "";
     display: block;
     height: 5px;
@@ -358,10 +201,10 @@ const Title = owner ? "h1" : "h2";
     letter-spacing: -0.035em;
     min-width: 0;
   }
-  [data-name="wide"] .exhibit-id :is(h1, h2) {
+  .exhibit[data-name="wide"] .exhibit-id :is(h1, h2) {
     letter-spacing: 0.04em;
   }
-  [data-name="boxed"] .exhibit-id :is(h1, h2) {
+  .exhibit[data-name="boxed"] .exhibit-id :is(h1, h2) {
     border: 1px solid;
     padding: 0.22em;
   }
@@ -373,16 +216,16 @@ const Title = owner ? "h1" : "h2";
     border-radius: 50%;
     flex: none;
   }
-  [data-decor="ring"] .exhibit-avatar {
+  .exhibit[data-decor="ring"] .exhibit-avatar {
     outline: 2px solid currentColor;
     outline-offset: 4px;
   }
-  [data-decor="stamp"] .exhibit-avatar {
+  .exhibit[data-decor="stamp"] .exhibit-avatar {
     border-radius: 5px;
     border: 3px dotted currentColor;
     padding: 4px;
   }
-  [data-decor="corner"] .exhibit-avatar {
+  .exhibit[data-decor="corner"] .exhibit-avatar {
     border-radius: 5px;
     box-shadow: 4px 4px #858de3;
   }
@@ -392,7 +235,7 @@ const Title = owner ? "h1" : "h2";
     min-width: 0;
   }
   .exhibit-art img,
-  .print {
+  .exhibit .print {
     display: block;
     aspect-ratio: 5/7;
     object-fit: contain;
@@ -403,19 +246,19 @@ const Title = owner ? "h1" : "h2";
     max-width: min(20rem, 65vw);
     filter: drop-shadow(0 10px 11px #14132324);
   }
-  blockquote {
+  .exhibit blockquote {
     font:
       450 clamp(1.14rem, 2.4cqw, 1.75rem)/1.4 "Geist Serif",
       serif;
     max-width: 44ch;
   }
-  .emblem {
+  .exhibit .emblem {
     display: flex;
     align-items: center;
     gap: 0.6rem;
     font-size: 0.92rem;
   }
-  .emblem img {
+  .exhibit .emblem img {
     width: 2rem;
     height: 2rem;
     object-fit: contain;
@@ -466,26 +309,26 @@ const Title = owner ? "h1" : "h2";
     min-width: 0;
     text-align: center;
   }
-  figcaption {
+  .exhibit figcaption {
     font-weight: 550;
     line-height: 1.35;
   }
-  small,
-  .captured {
+  .exhibit small,
+  .exhibit .captured {
     display: block;
     font-size: 0.9rem;
     font-weight: 400;
   }
-  .mark {
+  .exhibit .mark {
     height: 5rem;
     object-fit: contain;
   }
-  .exhibit:has(input:checked) .exhibit-sheet {
+  .exhibit:is(:has(input:checked), [data-compact="true"]) .exhibit-sheet {
     max-width: 28rem;
     margin-inline: auto;
     --pad: 1rem;
   }
-  .exhibit:has(input:checked)
+  .exhibit:is(:has(input:checked), [data-compact="true"])
     :is(
       .exhibit-banner,
       .exhibit-title a,

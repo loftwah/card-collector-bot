@@ -55,6 +55,7 @@ export interface ProfileCopyView {
 }
 
 export interface ProfileBadgeView {
+  private?: boolean;
   id: string;
   name: string;
   category: string;
@@ -64,6 +65,7 @@ export interface ProfileBadgeView {
 
 export interface ProfilePresentationOptions {
   wishes?: Wish[];
+  locked?: (ProfileBadgeView & { description: string; progress: number; target: number })[];
   collections: Array<{
     id: string;
     slug: string;
@@ -150,6 +152,10 @@ export function parseProfilePresentation(
       (value.banner === "none" || value.banner === "upload" || collectionKey(value.banner))
         ? value.banner
         : "none",
+    bannerFocus:
+      typeof value.bannerFocus === "number"
+        ? Math.min(100, Math.max(0, value.bannerFocus))
+        : undefined,
     frame: isOneOf(PROFILE_FRAMES, value.frame) ? value.frame : "none",
     avatarDecoration: isOneOf(PROFILE_AVATAR_DECORATIONS, value.avatarDecoration)
       ? value.avatarDecoration
@@ -212,12 +218,26 @@ export async function getProfilePresentationOptions(ctx: Ctx): Promise<ProfilePr
       bannerUrl: collection.banner_url,
     })),
     wishes,
+    locked: achievements
+      .filter((a) => a.state !== "earned")
+      .slice(0, 8)
+      .map((a) => ({
+        id: a.id,
+        name: a.name,
+        category: a.category,
+        artKey: a.art_key,
+        collectionLogoUrl: a.collection_logo_url ?? null,
+        description: a.description,
+        progress: a.progress,
+        target: a.target,
+      })),
     copies: [...new Map([...copies, ...pins].map((copy) => [copy.id, copy])).values()].map(
       copyView,
     ),
     badges: achievements
       .filter((achievement) => achievement.state === "earned")
       .map((achievement) => ({
+        private: achievement.visibility === "private",
         id: achievement.id,
         name: achievement.name,
         category: achievement.category,
@@ -506,6 +526,10 @@ export function validateProfilePresentation(
     sections,
     collectionIds,
     wishIds,
+    bannerFocus:
+      typeof input.bannerFocus === "number"
+        ? Math.min(100, Math.max(0, input.bannerFocus))
+        : undefined,
     frame: input.frame,
     avatarDecoration: input.avatarDecoration,
     nameTreatment: input.nameTreatment,
@@ -530,6 +554,7 @@ export interface ProfileShareCopy {
 }
 
 export interface ProfileSharePresentation {
+  banner_focus?: number;
   selectedFavourites: boolean;
   selectedBadges: boolean;
   sections: ProfileSection[];
@@ -569,62 +594,4 @@ export interface ProfileSharePresentation {
   }>;
 }
 
-function shareCopy(copy: ProfileCopyView): ProfileShareCopy {
-  return {
-    card_id: copy.cardId,
-    card_name: copy.cardName,
-    variant_name: copy.variantName,
-    finish: copy.finish,
-    render_url: copy.renderUrl,
-    collection_id: copy.collectionId,
-    collection_name: copy.collectionName,
-    collection_slug: copy.collectionSlug,
-    collection_banner_url: copy.collectionBannerUrl,
-    collection_logo_url: copy.collectionLogoUrl,
-  };
-}
-
-export function profileSharePresentation(
-  resolved: ResolvedProfilePresentation,
-): ProfileSharePresentation {
-  const sections = resolved.selection.sections ?? [...PROFILE_SECTIONS];
-  return {
-    selectedFavourites: resolved.selection.favouriteInstanceIds.length > 0,
-    selectedBadges: resolved.selection.badgeIds.length > 0,
-    sections,
-    collections: sections.includes("collections") ? resolved.collections : [],
-    wishes: sections.includes("wishes") ? resolved.wishes : [],
-    avatar: {
-      kind: resolved.avatar.kind,
-      default_key: resolved.avatar.defaultKey,
-      asset_id: resolved.avatar.assetId,
-      label: resolved.avatar.label,
-    },
-    portrait: {
-      collection_id: collectionKey(resolved.portrait.key),
-      kind: resolved.portrait.kind,
-      label: resolved.portrait.label,
-      image_url: resolved.portrait.imageUrl,
-    },
-    banner: {
-      collection_id: collectionKey(resolved.banner.key),
-      kind: resolved.banner.kind,
-      label: resolved.banner.label,
-      image_url: resolved.banner.imageUrl,
-      asset_id: resolved.banner.assetId,
-    },
-    frame: resolved.selection.frame,
-    avatar_decoration: resolved.selection.avatarDecoration,
-    name_treatment: resolved.selection.nameTreatment,
-    effect: resolved.selection.effect,
-    featured: resolved.featured ? shareCopy(resolved.featured) : null,
-    favourites: sections.includes("favourites") ? resolved.favourites.map(shareCopy) : [],
-    badges: (sections.includes("badges") ? resolved.badges : []).map((badge) => ({
-      id: badge.id,
-      name: badge.name,
-      category: badge.category,
-      art_key: badge.artKey,
-      collection_logo_url: badge.collectionLogoUrl,
-    })),
-  };
-}
+export { profileSharePresentation } from "../../lib/profile-snapshot";
