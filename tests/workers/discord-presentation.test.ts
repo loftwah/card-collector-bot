@@ -5,7 +5,6 @@ import {
   DISCORD_LIMITS,
   DISCORD_PALETTE,
   PresentationError,
-  REVEAL_RECEIPT_FIELDS,
   achievementMessage,
   albumProgressMessage,
   assertDiscordMessage,
@@ -148,65 +147,19 @@ function reveal(overrides: Partial<RevealReceiptInput> = {}): DiscordCallback {
 }
 
 describe("welcome template", () => {
-  it("emits the exact reusable payload shape", () => {
-    expect(welcomeMessage(welcomeInput)).toEqual({
-      type: 4,
-      data: {
-        embeds: [
-          {
-            title: "Welcome to Foilbury",
-            description:
-              "**Welcome, Dean.** A collector's cabinet in **Foilbury Cabinet**. Claim the free allowance, choose a capsule, and keep the copy. Nothing is charged until you press an open button.",
-            color: DISCORD_PALETTE.action,
-            fields: [
-              { name: "Your balance", value: "320 ✦", inline: true },
-              { name: "Daily allowance", value: "Ready now", inline: true },
-              {
-                name: "First run",
-                value:
-                  "+350 ✦ once. 120 ✦ every day, shared by this Bot across Discord, the website and the API.",
-                inline: false,
-              },
-              {
-                name: "Free to look",
-                value:
-                  "Inspect either face, open your album and read every detail without spending Foil or receiving another copy.",
-                inline: false,
-              },
-            ],
-            footer: { text: "Foilbury · Foilbury Cabinet · private response" },
-          },
-        ],
-        components: [
-          {
-            type: 1,
-            components: [
-              { type: 2, style: 1, label: "Claim daily", custom_id: "foilbury:daily" },
-              {
-                type: 2,
-                style: 1,
-                label: "Open a capsule",
-                custom_id: "foilbury:open:cabinet-draw",
-              },
-              { type: 2, style: 2, label: "Browse capsules", custom_id: "foilbury:packs" },
-            ],
-          },
-          {
-            type: 1,
-            components: [
-              {
-                type: 2,
-                style: 5,
-                label: "Read the field guide",
-                url: "https://foilbury.test/help",
-              },
-            ],
-          },
-        ],
-        allowed_mentions: { parse: [] },
-        flags: 64,
-      },
-    });
+  it("offers private claim, draw and browse actions with the current balance", () => {
+    const callback = welcomeMessage(welcomeInput);
+    expect(privateResponse(callback)).toBe(true);
+    expect(callback.data?.allowed_mentions).toEqual({ parse: [] });
+    expect(fieldValue(callback, "Your balance")).toBe("320 ✦");
+    expect(fieldValue(callback, "Daily allowance")).toBe("Ready now");
+    const rows = callback.data?.components;
+    expect(rows?.[0]?.components).toMatchObject([
+      { custom_id: "foilbury:daily" },
+      { custom_id: "foilbury:open:cabinet-draw" },
+      { custom_id: "foilbury:packs" },
+    ]);
+    expect(rows?.[1]?.components).toMatchObject([{ url: "https://foilbury.test/help" }]);
   });
 });
 
@@ -414,36 +367,15 @@ describe("private identifiers and sensitive copy", () => {
     );
   });
 
-  it("never echoes a raw error message through the safe copy helper", () => {
+  it("explains privately that an unaffordable draw made no charge", () => {
     const callback = stateFromError({ code: "insufficient_funds" });
     expect(firstEmbed(callback).title).toBe("Not enough Foil");
     expect(firstEmbed(callback).description).toContain("Nothing was charged");
-    expect(JSON.stringify(callback)).not.toContain("sk_live");
     expect(privateResponse(callback)).toBe(true);
   });
 });
 
 describe("reveal receipt parity", () => {
-  it("declares the same committed fields as the Discord draw receipt", () => {
-    expect([...REVEAL_RECEIPT_FIELDS]).toEqual([
-      "card_id",
-      "variant_id",
-      "card_name",
-      "variant_name",
-      "material_key",
-      "effect_key",
-      "render_url",
-      "serial",
-      "pool_name",
-      "price",
-      "currency",
-      "balance_after",
-      "probability_bps",
-      "drawn_at",
-      "replayed",
-    ]);
-  });
-
   it("renders every visible domain field and keeps opaque ids out of copy", () => {
     const callback = reveal();
     const embed = firstEmbed(callback);

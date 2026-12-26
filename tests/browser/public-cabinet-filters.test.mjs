@@ -58,7 +58,7 @@ try {
     await page.goto("/cabinet?category=unknown&tag=unknown");
     const details = page.locator("details.gallery-details");
     assert.equal(await details.getAttribute("open"), null);
-    assert.equal(await details.locator("summary").innerText(), "Filters (2)");
+    assert.match(await details.locator("summary").innerText(), /^filters \(2\)$/i);
     assert.ok(await page.getByRole("heading", { name: "No matching cards" }).isVisible());
     await details.locator("summary").click();
     const preserved = new URL(

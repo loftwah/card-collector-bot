@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -10,7 +11,6 @@ import {
   bundleDir,
   metadataName,
 } from "../../scripts/lib/release-artifact.mjs";
-import { contentHashForFiles, workingTreeHash } from "../../scripts/lib/source-identity.mjs";
 import { resolveRollback } from "../../scripts/lib/routine-release.mjs";
 
 const TREE = "a".repeat(64);
@@ -108,10 +108,30 @@ test("binds the emitted artifact and the complete deployed set to its exact sour
 });
 
 test("content identity hashes working bytes, not only Git index blobs", () => {
-  const original = [{ file: "src/a.ts", sha256: "1".repeat(64) }];
-  const modified = [{ file: "src/a.ts", sha256: "2".repeat(64) }];
-  assert.notEqual(contentHashForFiles(original), contentHashForFiles(modified));
-  assert.match(workingTreeHash(), /^[0-9a-f]{64}$/);
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "foilbury-source-"));
+  const source = new URL("../../scripts/lib/source-identity.mjs", import.meta.url);
+  // The release helpers bind ROOT at import time. Run them in an isolated repo.
+  const env = { ...process.env };
+  for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]) delete env[key];
+  const hash = () =>
+    execFileSync(process.execPath, [
+      "--input-type=module",
+      "-e",
+      `import { workingTreeHash } from ${JSON.stringify(source.href)}; console.log(workingTreeHash());`,
+    ], { cwd, env, encoding: "utf8" }).trim();
+  try {
+    execFileSync("git", ["init", "-q"], { cwd, env });
+    const file = path.join(cwd, "entry.js");
+    fs.writeFileSync(file, "before");
+    execFileSync("git", ["add", "entry.js"], { cwd, env });
+    const original = hash();
+    fs.writeFileSync(file, "after");
+    assert.notEqual(hash(), original);
+    fs.writeFileSync(file, "before");
+    assert.equal(hash(), original);
+  } finally {
+    fs.rmSync(cwd, { recursive: true, force: true });
+  }
 });
 
 test("refuses an unreadable or versionless rollback target", () => {

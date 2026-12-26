@@ -1,4 +1,4 @@
-import { env, applyD1Migrations } from "cloudflare:test";
+import { env, applyD1Migrations, reset } from "cloudflare:test";
 import { bootstrapInstallation } from "../../src/server/modules/bootstrap";
 import { readConfig, type RawEnv } from "../../src/server/config";
 import type { Ctx, Tenant } from "../../src/server/context";
@@ -7,34 +7,13 @@ import { newId, sha256Hex } from "../../src/server/ids";
 
 export const runtime = env as unknown as RawEnv & { DB: D1Database; MEDIA: R2Bucket };
 
-async function resetDatabase() {
-  const migration = (runtime as unknown as { TEST_MIGRATIONS: Parameters<typeof applyD1Migrations>[1] }).TEST_MIGRATIONS;
-  const tables = (await runtime.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'fb_%'").all<{ name: string }>()).results ?? [];
-  const names = tables.map((row) => row.name);
-  const parents = new Map<string, Set<string>>();
-  for (const name of names) parents.set(name, new Set());
-  for (const name of names) {
-    const fks = (await runtime.DB.prepare(`PRAGMA foreign_key_list("${name}")`).all<{ table: string }>()).results ?? [];
-    for (const fk of fks) {
-      if (fk.table !== name && parents.has(fk.table)) parents.get(fk.table)!.add(name);
-    }
-  }
-  const remaining = new Set(names);
-  while (remaining.size) {
-    const leaf = [...remaining].find((name) => {
-      const children = parents.get(name) ?? new Set();
-      return [...children].every((child) => !remaining.has(child));
-    });
-    if (!leaf) throw new Error("Could not find a foreign-key-safe table drop order");
-    await runtime.DB.exec(`DROP TABLE IF EXISTS "${leaf}";`);
-    remaining.delete(leaf);
-  }
-  await runtime.DB.prepare("DELETE FROM d1_migrations").run().catch(() => undefined);
-  if (migration?.length) await applyD1Migrations(runtime.DB, migration);
-}
-
 export async function bootstrap() {
-  await resetDatabase();
+  // Start with fresh D1 and object storage, including after a failed test.
+  await reset();
+  const { TEST_MIGRATIONS } = env as unknown as {
+    TEST_MIGRATIONS: Parameters<typeof applyD1Migrations>[1];
+  };
+  await applyD1Migrations(runtime.DB, TEST_MIGRATIONS);
   return bootstrapInstallation();
 }
 

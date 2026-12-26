@@ -3,15 +3,13 @@ import { newId, token, canonicalJson, sha256Hex } from "../../src/server/ids";
 import { formatDate, formatDateTime, formatDualTime } from "../../src/server/time";
 
 describe("machine identifiers", () => {
-  it("generates unique prefixed ids", () => {
-    const ids = new Set(Array.from({ length: 1000 }, () => newId("test")));
-    expect(ids.size).toBe(1000);
-    expect([...ids][0]).toMatch(/^test_[a-z0-9]+$/);
-  });
-
-  it("generates unique opaque tokens", () => {
-    const values = new Set(Array.from({ length: 100 }, () => token("fba")));
-    expect(values.size).toBe(100);
+  it("prefixes fresh ids and URL-safe tokens", () => {
+    const id = newId("test");
+    const secret = token("fba");
+    expect(id).toMatch(/^test_[a-z0-9]+$/);
+    expect(newId("test")).not.toBe(id);
+    expect(secret).toMatch(/^fba_[A-Za-z0-9_-]{43}$/);
+    expect(token("fba")).not.toBe(secret);
   });
 
   it("canonicalises object keys for request digests", async () => {

@@ -43,6 +43,6 @@ describe("TOTP", () => {
   });
 
   it("decodes base32 with separators and lowercase", () => {
-    expect([...base32Decode("gezd gnbv gy3t qojq")].length).toBeGreaterThan(5);
+    expect(new TextDecoder().decode(base32Decode("gezd gnbv gy3t qojq"))).toBe("1234567890");
   });
 });

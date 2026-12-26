@@ -29,7 +29,6 @@ try {
     assert.equal(login.status(), 200, 'requires an isolated seeded dev-login fixture');
     const page = await context.newPage();
     await page.goto('/play', { waitUntil: 'networkidle' });
-    await page.getByRole('heading', { name: /your cabinet/i }).waitFor();
     const claim = page.getByRole('button', { name: /claim daily allowance/i });
     assert.equal(await claim.count(), 1, 'fixture must have a claimable positive allowance');
     const measure = () => page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }));

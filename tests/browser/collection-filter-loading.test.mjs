@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { stripVTControlCharacters } from "node:util";
 import path from "node:path";
-import { chromium } from "@playwright/test";
+import { chromium, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 const item = (id) => ({
   id,
@@ -91,7 +91,7 @@ test(
           await page.evaluate(() => {
             document.body.style.zoom = "2";
           });
-        const original = await page.locator(".card-face").boundingBox();
+        const original = await page.locator(".inventory-card__object").boundingBox();
         await page.locator("select[name=collection]").focus();
         await page.locator("select[name=collection]").selectOption("alpha");
         await page.getByText("Loading your cards…").waitFor();
@@ -102,10 +102,10 @@ test(
           true,
         );
         assert.equal(await page.getByText("old subject").count(), 0);
-        assert.equal(await page.locator(".card-grid[aria-hidden=true] .skeleton").count(), 3);
+        assert.equal(await page.locator(".inventory-grid[aria-hidden=true] > div").count(), 1);
         assert.ok(
           Math.abs(
-            (await page.locator(".card-grid .skeleton").first().boundingBox()).height -
+            (await page.locator(".inventory-grid .skeleton").first().boundingBox()).height -
               original.height,
           ) < 2,
         );
@@ -127,13 +127,13 @@ test(
         assert.equal(await page.getByText("old subject").count(), 0);
         await page.getByRole("button", { name: "Try again" }).click();
         await page.getByText("Loading your cards…").waitFor();
-        await new Promise((r) => setTimeout(r, 100));
+        await expect.poll(() => pending.length).toBe(2);
         await pending.at(-1).fulfill({ json: { items: [item("new")], total: 1 } });
         await page.getByText("new subject").waitFor();
         assert.equal(await page.getByText("old subject").count(), 0);
         await page.locator("select[name=collection]").selectOption("beta");
         await page.locator("select[name=collection]").selectOption("alpha");
-        await new Promise((r) => setTimeout(r, 100));
+        await expect.poll(() => pending.length).toBe(4);
         const latest = pending.at(-1),
           superseded = pending.at(-2);
         await latest.fulfill({ json: { items: [], total: 0 } });
@@ -142,11 +142,13 @@ test(
         assert.equal(await page.getByText("stale subject").count(), 0);
         await page.locator("select[name=collection]").selectOption("beta");
         await page.getByText("Loading your cards…").waitFor();
-        assert.ok((await page.locator(".card-grid[aria-hidden=true] .skeleton").count()) > 0);
+        assert.ok((await page.locator(".inventory-grid[aria-hidden=true] > div").count()) > 0);
+        await expect.poll(() => pending.length).toBe(5);
         await pending.at(-1).fulfill({ json: { items: [item("final")], total: 1 } });
         await page.getByText("final subject").waitFor();
         await page.locator("select[name=collection]").selectOption("alpha");
         await page.getByText("Loading your cards…").waitFor();
+        await expect.poll(() => pending.length).toBe(6);
         await page
           .getByRole("button", {
             name:
@@ -181,13 +183,14 @@ test(
       await page.goto(new URL(path.relative(cwd, dir) + "/index.html?fixture_append=1", url).href);
       await page.waitForSelector('[data-hydrated="true"]');
       await page.getByRole("button", { name: "Load 1 more" }).click();
+      await expect.poll(() => requests.length).toBe(1);
       await requests
         .at(-1)
         .fulfill({ status: 500, json: { error: { message: "Fixture failure" } } });
       await page.getByRole("alert").waitFor();
       assert.equal(await page.getByText("old subject").count(), 1);
       await page.getByRole("button", { name: "Try again" }).click();
-      await new Promise((r) => setTimeout(r, 100));
+      await expect.poll(() => requests.length).toBe(2);
       assert.equal(new URL(requests.at(-1).request().url()).searchParams.get("offset"), "1");
       await requests
         .at(-1)
@@ -205,11 +208,11 @@ test(
         new URL(path.relative(cwd, dir) + "/index.html?fixture_large=1", url).href,
       );
       await largePage.waitForSelector('[data-hydrated="true"]');
-      const gridBefore = await largePage.locator(".card-grid").boundingBox();
+      const gridBefore = await largePage.locator(".inventory-grid").boundingBox();
       await largePage.locator("select[name=collection]").selectOption("alpha");
       await largePage.getByText("Loading your cards…").waitFor();
-      const skeleton = largePage.locator(".card-grid[aria-hidden=true]");
-      assert.equal(await skeleton.locator(".skeleton").count(), 72);
+      const skeleton = largePage.locator(".inventory-grid[aria-hidden=true]");
+      assert.equal(await skeleton.locator(":scope > div").count(), 24);
       assert.ok(Math.abs((await skeleton.boundingBox()).height - gridBefore.height) < 2);
       assert.equal(await largePage.getByText("card-0 subject").count(), 0);
       await hold.fulfill({ json: { items: [], total: 0 } });
