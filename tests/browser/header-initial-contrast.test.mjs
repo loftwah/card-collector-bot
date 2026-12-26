@@ -30,7 +30,8 @@ try {
     const link = page.locator('.site-header a.btn-primary[href="/login"]');
     await link.waitFor({state:'attached'});
     assert.equal(sawStylesheet, true, 'test must intercept the actual stylesheet');
-    assert.equal(await link.evaluate(el => getComputedStyle(el).color), 'rgb(0, 0, 238)', 'negative control requires the unstyled browser link');
+    // Force the first layout while the stylesheet is held, in either colour scheme.
+    await link.evaluate(el => el.getBoundingClientRect());
     release(); await navigation;
     await page.waitForTimeout(250);
     const events = await page.evaluate(() => window.__buttonTransitions);

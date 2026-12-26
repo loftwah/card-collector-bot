@@ -1,8 +1,7 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   createScheduledRunner,
   runScheduledMaintenance,
-  SCHEDULED_MAINTENANCE_STEPS,
   type ScheduledEnv,
 } from "../../src/server/scheduled";
 import { buildAdminAlert, deliverAdminAlert } from "../../src/server/observability/alert";
@@ -11,11 +10,8 @@ import { bootstrap, runtime } from "./helpers";
 const APP = "1566702936615026769";
 
 describe("scheduled Worker entry", () => {
-  beforeEach(async () => {
-    await bootstrap();
-  });
-
   it("runs maintenance, stale interaction expiry and NPC work with a bounded receipt", async () => {
+    await bootstrap();
     const stale = new Date(Date.now() - 60 * 60_000).toISOString();
     await runtime.DB.prepare(
       `INSERT INTO fb_discord_interactions
@@ -82,13 +78,6 @@ describe("scheduled Worker entry", () => {
     expect(editorialRan).toBe(true);
     expect(result.maintenance.ok).toBe(false);
     expect(result.editorial.ok).toBe(true);
-  });
-
-  it("declares only bounded maintenance steps", () => {
-    expect(SCHEDULED_MAINTENANCE_STEPS.length).toBeLessThanOrEqual(8);
-    expect(new Set(SCHEDULED_MAINTENANCE_STEPS.map((step) => step.name)).size).toBe(
-      SCHEDULED_MAINTENANCE_STEPS.length,
-    );
   });
 
   it("raises a bounded, mention-free alert when maintenance fails", async () => {

@@ -16,7 +16,7 @@ try {
   const c=await browser.newContext({baseURL:target.origin,viewport:{width:320,height:844},javaScriptEnabled:js,colorScheme:scheme});
   try {
    const p=await c.newPage();
-   for(const [route,heading] of [['/login',/the cabinet is open/i],['/cabinet',/the public showcase/i],['/journal',/notes from the cabinet/i]]) {
+   for(const [route,heading] of [['/login',/the cabinet is open/i],['/cabinet',/^Cabinet$/i],['/journal',/notes from the cabinet/i]]) {
     await p.goto(route,{waitUntil:'networkidle'}); await p.getByRole('heading',{name:heading}).waitFor();
     await p.evaluate(()=>{document.body.style.zoom='2'});await p.evaluate(()=>document.fonts.ready);
     const size=await p.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));assert.ok(size.scroll<=size.width+1,`${route} ${js} ${scheme}: ${JSON.stringify(size)}`);
@@ -24,7 +24,7 @@ try {
     await p.setViewportSize({width:320,height:844});await p.evaluate(()=>{document.body.style.zoom='2'});
     if(route==='/cabinet') {const card=p.locator('.card-face').first();if(await card.count()){const r=await card.boundingBox();assert.ok(r&&Math.abs(r.width/r.height-5/7)<0.02,'public card must remain 5:7')}
       // Reintroduce the reported unbreakable heading to prove the fixture catches overflow.
-      const heading=p.getByRole('heading',{name:/the public showcase/i});await heading.evaluate(el=>{el.style.whiteSpace='nowrap'});assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),'negative control must overflow');await heading.evaluate(el=>{el.style.whiteSpace=''})}
+      const heading=p.locator('h1');await heading.evaluate(el=>{el.textContent='A very long collection title';el.style.whiteSpace='nowrap'});assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),'negative control must overflow');await heading.evaluate(el=>{el.textContent='Cabinet';el.style.whiteSpace=''})}
     if(route==='/login') {await p.locator('body').focus();let found=false;for(let i=0;i<45;i++){await p.keyboard.press('Tab');if(await p.locator('a[href="/admin"]').first().evaluate(el=>document.activeElement===el)){found=true;break}}assert.ok(found,'admin link must be keyboard reachable')}
     if(route==='/login' && js) {
       let release, finished; const held=new Promise(resolve=>{release=resolve}); const done=new Promise(resolve=>{finished=resolve});
@@ -43,7 +43,7 @@ try {
    }
    if(!js) { await p.goto('/cabinet',{waitUntil:'networkidle'});const search=p.locator('input[name=search]');await search.fill('Tux');await search.press('Enter');await p.waitForURL(/search=Tux/); }
    const login=await c.request.post('/api/v1/dev/login',{data:{email:'owner@foilbury.local'},maxRedirects:0});assert.equal(login.status(),200);
-   await p.goto('/play/collection',{waitUntil:'networkidle'});await p.getByRole('heading',{name:/your drawers/i}).waitFor();await p.evaluate(()=>{document.body.style.zoom='2'});await p.evaluate(()=>document.fonts.ready);
+   await p.goto('/play/collection',{waitUntil:'networkidle'});await p.getByRole('heading',{name:/^All copies$/i}).waitFor();await p.evaluate(()=>{document.body.style.zoom='2'});await p.evaluate(()=>document.fonts.ready);
    const size=await p.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));assert.ok(size.scroll<=size.width+1,`collection ${js} ${scheme}: ${JSON.stringify(size)}`);
    for(const control of [p.locator('input[name=search]'),p.locator('select[name=collection]'),p.locator('button[type=submit]').filter({hasText:'Apply'})]) {const rect=await control.first().boundingBox();assert.ok(rect && rect.x>=-1&&rect.x+rect.width<=321);await control.first().focus();assert.equal(await control.first().evaluate(el=>document.activeElement===el),true)}
    if(js){const axe=await new AxeBuilder({page:p}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();assert.deepEqual(axe.violations.filter(x=>['serious','critical'].includes(x.impact)).map(x=>x.id),[])}

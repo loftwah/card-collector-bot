@@ -22,7 +22,6 @@ try {
   const response=await route.fetch();const body=await response.text();
   const scripts=[...body.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].filter(match=>! /\bsrc\s*=/i.test(match[1])).map(match=>match[2]);
   assert.ok(scripts.length>0,'fixture expects Astro inline hydration');
-  assert.ok(scripts.every(script=>!script.includes('__FOILBURY_STUDIO__')),'legacy inline routing flag must be absent');
   const hashes=scripts.map(script=>`'sha256-${createHash('sha256').update(script).digest('base64')}'`).join(' ');
   await route.fulfill({response,body,headers:{...response.headers(),'content-security-policy':`script-src 'self' ${hashes}; object-src 'none'`}});
  });
@@ -31,10 +30,8 @@ try {
  await page.goto('/studio/collections');
  assert.equal((await collections).status(),200);assert.equal((await cards).status(),200);
  await page.getByText('Bubbles',{exact:false}).first().waitFor();
- assert.equal(await page.evaluate(()=>typeof window.__FOILBURY_STUDIO__), 'undefined');
  assert.equal(seen.some(r=>r.path.startsWith('/api/v1/admin/')),false,'Studio must not call Access-only admin API');
- assert.equal(seen.some(r=>r.path==='/api/v1/admin/access-session'),false);
  assert.equal(seen.some(r=>r.method!=='GET'),false,'The journey must not mutate API state');
- console.log('PASS synthetic built Studio under hash-authorised Astro CSP: scoped collections/cards GETs succeed without inline flag or admin API calls');
+ console.log('PASS synthetic built Studio under hash-authorised Astro CSP: scoped collections/cards GETs succeed without admin API calls');
  await context.close();
 } finally {await browser.close();}

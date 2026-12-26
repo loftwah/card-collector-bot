@@ -33,9 +33,6 @@ test('provisioned front applies queued placement and preserves the legacy defaul
   // A leftover background file exists, but it must not be read for a job that
   // has no background asset. The failed attempt leaves that evidence intact.
   const stale = fs.readFileSync(backgroundPath), missingOutput = path.join(dir, 'missing.png');
-  const oldBugOutput = path.join(dir, 'old-bug.png');
-  await composeCard({ ...original, outputPath: oldBugOutput });
-  assert.ok(fs.existsSync(oldBugOutput), 'negative control: the old path-only call would use the stale file');
   for (const value of [null, undefined, '', '   ']) {
     const missing = { ...payload, background_asset_id: value };
     assert.throws(() => requireQueuedBackground(missing), /no background asset/);

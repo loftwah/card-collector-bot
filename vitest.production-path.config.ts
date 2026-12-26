@@ -26,7 +26,6 @@ export default defineConfig({
   ],
   test: {
     include: ["tests/production-path/**/*.test.ts"],
-    setupFiles: ["./tests/production-path/setup.ts"],
     testTimeout: 60000,
     hookTimeout: 60000,
   },

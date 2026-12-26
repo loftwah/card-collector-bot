@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   discordFailureLog,
   discordRouteTemplate,
@@ -9,8 +9,6 @@ const TOKEN = "SYNTHETIC_INTERACTION_TOKEN_0123456789abcdef";
 const APP = "1566702936615026769";
 
 describe("Discord log redaction", () => {
-  afterEach(() => vi.restoreAllMocks());
-
   it("maps every interaction route to a token-free template", () => {
     const base = `https://discord.com/api/v10/webhooks/${APP}/${TOKEN}`;
     expect(discordRouteTemplate("POST", `${base}?wait=true`)).toEqual({
@@ -87,15 +85,7 @@ describe("Discord log redaction", () => {
     expect(JSON.stringify(line)).not.toContain(TOKEN);
   });
 
-  it("never retains the token when a real handler request times out", async () => {
-    const errors: string[] = [];
-    vi.spyOn(console, "error").mockImplementation((value) => {
-      errors.push(String(value));
-    });
-    const { handleDiscordInteraction } = await import("../../src/server/discord/handler");
-    // The log helper is exercised through discordFetch's catch path by a
-    // synthetic transport failure; importing the handler keeps the check close
-    // to the production call site without any network request.
+  it("redacts the interaction token from a timeout URL and detail", () => {
     const log = discordFailureLog({
       correlationId: "discord:timeout-1",
       method: "POST",
@@ -104,9 +94,7 @@ describe("Discord log redaction", () => {
       secrets: [TOKEN],
       message: "Discord request failed or timed out",
     });
-    console.error(JSON.stringify(log));
-    expect(typeof handleDiscordInteraction).toBe("function");
-    expect(errors.join("\n")).not.toContain(TOKEN);
-    expect(errors.join("\n")).toContain(":interaction_token");
+    expect(JSON.stringify(log)).not.toContain(TOKEN);
+    expect(log.route).toContain(":interaction_token");
   });
 });

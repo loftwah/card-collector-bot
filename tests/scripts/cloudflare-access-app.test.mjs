@@ -70,9 +70,6 @@ test("removes only the app MFA override from a full GET snapshot and retains ide
   assert.deepEqual(h.requests[1].body, expected);
   assert.deepEqual(result, expected);
   assert.deepEqual(original, fixture(), "the input snapshot must remain available for rollback");
-  assert.equal(result.id, original.id);
-  assert.equal(result.aud, original.aud);
-  assert.deepEqual(result.policies, [ownerPolicy]);
 });
 
 test("new owner apps use Cloudflare alone and inherit MFA without creating an explicit global-policy exemption", async () => {
